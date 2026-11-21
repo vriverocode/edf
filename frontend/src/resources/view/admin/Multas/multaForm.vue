@@ -177,34 +177,15 @@ onMounted(async () => {
 <template>
   <div class="h-full" style="overflow: hidden;">
     <!-- Header -->
-    <div class="reserve-list-footer px-4 flex justify-between items-center md:w-full md:px-12" style="height: 10%;">
-      <div class="flex items-center gap-2">
-        <q-btn flat round dense icon="eva-arrow-back-outline" @click="router.push('/admin/multas')" />
-        <span class="text-h6 text-bold text-gray-800">
-          {{ isEdit ? 'Editar Multa' : 'Asignar Nueva Multa' }}
-        </span>
-      </div>
-      <q-btn
-        color="primary"
-        unelevated
-        no-caps
-        style="border-radius: 0.5rem;"
-        :loading="saving"
-        @click="submit"
-      >
-        <q-icon name="eva-save-outline" size="1.2rem" class="mr-1" />
-        {{ isEdit ? 'Guardar Cambios' : 'Registrar Multa' }}
-      </q-btn>
-    </div>
 
     <!-- Form Content -->
-    <div style="height: 90%; overflow: auto;" class="px-4 py-6 md:px-12 flex justify-center">
+    <div style="height: 100%; overflow: auto;" class="px-4 py-6 md:px-12 flex justify-center">
       <div v-if="loading" class="flex justify-center items-center py-20">
         <q-spinner-dots color="primary" size="4rem" />
       </div>
 
-      <div v-else class="w-full" style="max-width: 800px;">
-        <q-card flat class="rounded-xl border border-gray-200 p-4 md:p-6 bg-white">
+      <div v-else class="w-full" style="max-width: 900px;">
+        <q-card flat class="rounded-xl border  p-4 md:p-6 bg-white">
           <div class="row q-col-gutter-md">
             <!-- Departamento -->
             <div class="col-12 col-md-6">
@@ -213,13 +194,14 @@ onMounted(async () => {
                 v-model="form.departament_id"
                 :options="filteredDepartments"
                 dense
-                outlined
+                borderless
+                color="primary"
                 use-input
                 input-debounce="200"
                 emit-value
                 map-options
                 label="Seleccionar departamento..."
-                class="mt-1"
+                class="form__inputsList mt-1"
                 :loading="loadingDepartments"
                 @filter="filterDepartments"
               />
@@ -234,12 +216,13 @@ onMounted(async () => {
                 option-label="title"
                 option-value="id"
                 dense
-                outlined
+                borderless
+                color="primary"
                 clearable
                 emit-value
                 map-options
                 label="Vincular a norma..."
-                class="mt-1"
+                class="form__inputsList mt-1"
                 :loading="loadingRules"
                 @update:model-value="onRuleSelected"
               >
@@ -263,8 +246,9 @@ onMounted(async () => {
                 v-model="form.incident_date"
                 type="date"
                 dense
-                outlined
-                class="mt-1"
+                borderless
+                color="primary"
+                class="form__inputsList mt-1"
               />
             </div>
 
@@ -277,8 +261,9 @@ onMounted(async () => {
                 min="0.01"
                 step="0.01"
                 dense
-                outlined
-                class="mt-1"
+                borderless
+                color="primary"
+                class="form__inputsList mt-1"
                 prefix="S/."
               />
             </div>
@@ -291,8 +276,9 @@ onMounted(async () => {
                 type="textarea"
                 rows="3"
                 dense
-                outlined
-                class="mt-1"
+                borderless
+                color="primary"
+                class="form__inputsList mt-1"
                 placeholder="Detalla la falta cometida, reincidencia, reporte de conserjería o evidencia..."
               />
             </div>
@@ -316,8 +302,9 @@ onMounted(async () => {
                       type="number"
                       min="1"
                       dense
-                      outlined
-                      class="mt-1 bg-white"
+                      borderless
+                      color="primary"
+                      class="form__inputsList mt-1"
                       suffix="cuota(s)"
                     />
                   </div>
@@ -328,10 +315,11 @@ onMounted(async () => {
                       v-model="form.start_month"
                       :options="monthOptions"
                       dense
-                      outlined
+                      borderless
+                      color="primary"
                       emit-value
                       map-options
-                      class="mt-1 bg-white"
+                      class="form__inputsList mt-1"
                     />
                   </div>
 
@@ -342,8 +330,9 @@ onMounted(async () => {
                       type="number"
                       min="2020"
                       dense
-                      outlined
-                      class="mt-1 bg-white"
+                      borderless
+                      color="primary"
+                      class="form__inputsList mt-1"
                     />
                   </div>
                 </div>
@@ -365,14 +354,31 @@ onMounted(async () => {
                 v-model="form.status"
                 :options="statusOptions"
                 dense
-                outlined
+                borderless
+                color="primary"
                 emit-value
                 map-options
-                class="mt-1"
+                class="form__inputsList mt-1"
               />
             </div>
           </div>
         </q-card>
+
+        <!-- Botón de guardado debajo del formulario -->
+        <div class="flex justify-end mt-6 pb-6">
+          <q-btn
+            color="primary"
+            unelevated
+            no-caps
+            class="w-full md:w-auto"
+            style="border-radius: 0.5rem;"
+            :loading="saving"
+            @click="submit"
+          >
+            <q-icon name="eva-save-outline" size="1.2rem" class="mr-1" />
+            {{ isEdit ? 'Guardar Cambios' : 'Registrar Multa' }}
+          </q-btn>
+        </div>
       </div>
     </div>
   </div>
@@ -381,6 +387,22 @@ onMounted(async () => {
 <style scoped lang="scss">
 .reserve-list-footer {
   border-bottom: 1px solid rgba(211, 211, 211, 0.4);
+}
+
+.form__inputsList {
+  & :deep(.q-field__inner) {
+    box-shadow: 0px 3px 4px 0px #bfbfbf48;
+    border-radius: 0.5rem;
+    border: 1px solid rgb(223, 223, 223);
+    background: white;
+    padding: 0px 1rem;
+  }
+}
+
+@media (max-width: 780px) {
+  .form__inputsList :deep(.q-field__inner) {
+    padding: 0.1rem 1rem;
+  }
 }
 </style>
 

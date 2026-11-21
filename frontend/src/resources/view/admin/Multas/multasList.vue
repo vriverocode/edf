@@ -89,14 +89,12 @@ onMounted(() => {
 <template>
   <div class="h-full" style="overflow: hidden;">
     <!-- Top Action Bar -->
-    <div class="reserve-list-footer px-4 flex justify-center items-center md:w-full md:px-12" style="height: 10%;">
-      <div class="row w-full flex justify-between items-center">
-        <div class="text-h6 text-bold text-gray-800">
-          Multas y Sanciones
-        </div>
+    <div class="reserve-list-footer px-4 flex justify-center items-center md:w-full md:px-36" 
+      style="height: 10%;">
         <q-btn
           color="primary"
           unelevated
+          class="w-full"
           no-caps
           style="border-radius: 0.5rem;"
           @click="goToCreate"
@@ -104,20 +102,42 @@ onMounted(() => {
           <q-icon name="eva-plus-outline" size="1.2rem" class="mr-1" />
           Nueva Multa
         </q-btn>
-      </div>
     </div>
 
     <!-- Main Content Area -->
-    <div style="height: 90%; overflow: auto;" class="px-4 py-4 md:px-12">
+    <div style="height: 90%; overflow: auto;" class="px-4 py-4 md:px-36">
       <!-- Filtros -->
       <div class="row q-col-gutter-sm items-center mb-4">
-        <div class="col-12 col-md-5">
+        <div class="col-12 col-md-6">
+          <q-select
+            v-model="filters.status"
+            :options="statusOptions"
+            option-label="label"
+            option-value="value"
+            dense
+            borderless
+            class="form__inputsList"
+            color="primary"
+            emit-value
+            map-options
+            label="Estado"
+            clearable
+            @clear="applyFilters"
+            @update:model-value="applyFilters"
+          />
+        </div>
+
+        <div class="col-12 col-md-6">
           <q-input
             v-model="filters.search"
             dense
-            outlined
+            borderless
+            class="form__inputsList"
+            color="primary"
             placeholder="Buscar por departamento o descripción..."
             clearable
+            debounce="500"
+            @update:model-value="applyFilters"
             @keyup.enter="applyFilters"
             @clear="applyFilters"
           >
@@ -125,30 +145,6 @@ onMounted(() => {
               <q-icon name="eva-search-outline" />
             </template>
           </q-input>
-        </div>
-
-        <div class="col-12 col-md-4">
-          <q-select
-            v-model="filters.status"
-            :options="statusOptions"
-            dense
-            outlined
-            emit-value
-            map-options
-            label="Estado"
-            @update:model-value="applyFilters"
-          />
-        </div>
-
-        <div class="col-12 col-md-3 flex justify-end">
-          <q-btn
-            color="primary"
-            outline
-            no-caps
-            class="full-width"
-            label="Filtrar"
-            @click="applyFilters"
-          />
         </div>
       </div>
 
@@ -272,7 +268,23 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .reserve-list-footer {
-  border-bottom: 1px solid rgba(211, 211, 211, 0.4);
+  /* border-bottom: 1px solid rgba(211, 211, 211, 0.4); */
+}
+
+.form__inputsList {
+  & :deep(.q-field__inner) {
+    box-shadow: 0px 3px 4px 0px #bfbfbf48;
+    border-radius: 0.5rem;
+    border: 1px solid rgb(223, 223, 223);
+    background: white;
+    padding: 0px 1rem;
+  }
+}
+
+@media (max-width: 780px) {
+  .form__inputsList :deep(.q-field__inner) {
+    padding: 0.1rem 1rem;
+  }
 }
 </style>
 

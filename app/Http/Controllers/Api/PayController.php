@@ -408,6 +408,20 @@ class PayController extends Controller
                 }
             }
 
+            // El voucher se guarda dentro de la transacción: si la subida
+            // falla se revierte todo y el pago nunca queda registrado sin
+            // comprobante. Los pagos online (pay_method 3) no usan voucher.
+            if ((int) $request->pay_method !== 3) {
+                try {
+                    $this->uploadVaucher($request, $pay);
+                } catch (\Throwable $e) {
+                    DB::rollBack();
+                    Log::error('Error al subir voucher en storePay: '.$e->getMessage(), ['exception' => $e]);
+
+                    return $this->returnFail(422, $e->getMessage() ?: 'Voucher es requerido');
+                }
+            }
+
             $this->afterPayAction($pay);
 
             DB::commit();
@@ -416,12 +430,6 @@ class PayController extends Controller
             Log::error('Error en storePay: '.$e->getMessage(), ['exception' => $e]);
 
             return $this->returnFail(500, 'Ocurrió un error al procesar el pago. Intente nuevamente.');
-        }
-
-        try {
-            $this->uploadVaucher($request, $pay);
-        } catch (\Throwable $e) {
-            Log::error('Error al subir voucher en storePay: '.$e->getMessage());
         }
 
         try {
@@ -1127,7 +1135,13 @@ class PayController extends Controller
 
                     // Ejecutamos tus acciones post-pago y notificaciones
                     $this->afterPayAction($pay);
-                    $this->uploadVaucher($request, $pay);
+
+                    // El pago online no adjunta voucher; solo se sube si el
+                    // cliente envió un archivo.
+                    if ($request->hasFile('vaucher')) {
+                        $this->uploadVaucher($request, $pay);
+                    }
+
                     $this->sendNotification($pay);
 
                     return $this->returnSuccess(200, [
@@ -1340,8 +1354,20 @@ class PayController extends Controller
             return $pay->vaucher;
         }
 
+        // Nunca se guarda un pago con voucher nulo: si el archivo no llega se
+        // aborta la operación para que el llamador revierta el registro.
+        if (! $request->hasFile('vaucher')) {
+            throw new Exception('Voucher es requerido');
+        }
+
         $validator = Validator::make($request->all(), [
             'vaucher' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:15360'],
+        ], [
+            'vaucher.required' => 'Voucher es requerido',
+            'vaucher.file' => 'Voucher no valido',
+            'vaucher.image' => 'Voucher no valido',
+            'vaucher.mimes' => 'El voucher debe ser una imagen jpg, jpeg, png o webp',
+            'vaucher.max' => 'El voucher no debe superar los 15 MB',
         ]);
 
         if ($validator->fails()) {
@@ -1351,11 +1377,25 @@ class PayController extends Controller
         $rand = rand(1000000, 9999999);
         $id = $type == 1 ? $pay->id : $pay->sequence;
         $folder = $type == 1 ? 'vaucher' : 'claims';
-        $fileName = trim(str_replace(' ', '_', $id));
+        $fileName = trim(str_replace(' ', '_', (string) $id)) ?: 'voucher';
         $originalName = $request->file('vaucher')->getClientOriginalName();
         $extension = pathinfo($originalName, PATHINFO_EXTENSION) ?: $request->file('vaucher')->extension();
-        $path = "/public/images/{$folder}/{$rand}_{$fileName}.{$extension}";
-        $request->file('vaucher')->move(public_path()."/images/{$folder}/", basename($path));
+        $storedName = "{$rand}_{$fileName}.{$extension}";
+        $directory = public_path()."/images/{$folder}/";
+
+        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+            throw new Exception('No se pudo guardar el voucher');
+        }
+
+        if (! $request->file('vaucher')->move($directory, $storedName)) {
+            throw new Exception('No se pudo guardar el voucher');
+        }
+
+        $path = "/public/images/{$folder}/{$storedName}";
+
+        if ($path === '' || $path === "/public/images/{$folder}/") {
+            throw new Exception('No se pudo guardar el voucher');
+        }
 
         if ($type == 1) {
             $pay->vaucher = $path;
@@ -1571,8 +1611,8 @@ class PayController extends Controller
         if (! $expense) {
             Log::warning('returnFail 404: Gasto no encontrado');
 
-            return $this->returnFail(404, ['messageType' => 'negative', 
-            'message' => 'Gasto no encontrado']);
+            return $this->returnFail(404, ['messageType' => 'negative',
+                'message' => 'Gasto no encontrado']);
         }
 
         if ($expense->pay_id) {
@@ -1580,8 +1620,8 @@ class PayController extends Controller
             if ($existingPay && in_array($existingPay->status, [1, 2])) {
                 Log::warning('returnFail 409: Este gasto ya tiene un pago registrado');
 
-                return $this->returnFail(409, ['messageType' => 'negative', 
-                'message' => 'Este gasto ya tiene un pago registrado']);
+                return $this->returnFail(409, ['messageType' => 'negative',
+                    'message' => 'Este gasto ya tiene un pago registrado']);
             }
         }
 

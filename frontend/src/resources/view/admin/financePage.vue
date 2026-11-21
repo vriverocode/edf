@@ -79,8 +79,6 @@ const menuByRol = computed(() => {
   return menu.value.filter(item => !item.roles || item.roles.includes(rol))
 })
 const goTo = (url) => {
-  console.log(balanceUrl.value)
-  console.log('url', url)
   if (!url) {
     Notify.create({
       color: 'negative',

@@ -1,5 +1,24 @@
 import { defineStore } from 'pinia'
 import ApiService from '@/services/axios'
+import { Capacitor } from '@capacitor/core'
+import { Filesystem, Directory } from '@capacitor/filesystem'
+import { FileOpener } from '@capawesome-team/capacitor-file-opener'
+
+const blobToBase64 = (blob) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = reject
+    reader.onload = () => {
+      const result = reader.result
+      if (typeof result === 'string') {
+        const base64 = result.includes(',') ? result.split(',')[1] : result
+        resolve(base64)
+      } else {
+        reject(new Error('Failed to convert blob to base64'))
+      }
+    }
+    reader.readAsDataURL(blob)
+  })
 
 const downloadPdfFromUrl = async (url, filename) => {
   const token = ApiService.getToken()
@@ -19,6 +38,22 @@ const downloadPdfFromUrl = async (url, filename) => {
   }
 
   const blob = await res.blob()
+
+  if (Capacitor.isNativePlatform()) {
+    const base64Data = await blobToBase64(blob)
+    const savedFile = await Filesystem.writeFile({
+      path: filename,
+      data: base64Data,
+      directory: Directory.Cache,
+      recursive: true
+    })
+    await FileOpener.openFile({
+      path: savedFile.uri,
+      mimeType: 'application/pdf'
+    })
+    return true
+  }
+
   const downloadUrl = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = downloadUrl
@@ -143,13 +178,21 @@ export const useQuotaStore = defineStore('Quota', {
 
     },
 
-    async getQuotaById(id) {
+    async getQuotaById(id, quotaIds = []) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw '';
         }
         ApiService.setHeader();
-        ApiService.get('/api/quotas/byId/' + id)
+
+        const ids = (Array.isArray(quotaIds) ? quotaIds : String(quotaIds || '').split(','))
+          .map(Number)
+          .filter((quotaId) => quotaId > 0)
+        const params = new URLSearchParams()
+        ids.forEach((quotaId) => params.append('quota_ids[]', String(quotaId)))
+        const query = params.toString()
+
+        ApiService.get('/api/quotas/byId/' + id + (query ? '?' + query : ''))
           .then(({ data }) => {
             if (data.code != 200) throw data;
 
@@ -405,20 +448,32 @@ export const useQuotaStore = defineStore('Quota', {
         return await downloadPdfFromUrl(url, 'estado-cuenta-cuotas.pdf')
       } catch (err) {
         console.error(err)
-        throw 'No se pudo descargar el estado de cuenta'
+        const msg = typeof err === 'string' ? err : err?.message
+        throw (msg && msg !== 'download-failed') ? msg : 'No se pudo descargar el estado de cuenta'
       }
     },
-    async downloadQuotaReceipt(quotaId) {
+    async downloadQuotaReceipt(quotaIdOrIds) {
       if (!ApiService.getToken()) throw ''
 
-      const url = import.meta.env.VITE_LARAVEL_API_URL +
-        '/api/bill-invoices/client-download/' + quotaId
+      let url = import.meta.env.VITE_LARAVEL_API_URL + '/api/bill-invoices/client-download'
+
+      if (Array.isArray(quotaIdOrIds)) {
+        const ids = quotaIdOrIds.map(Number).filter((id) => id > 0)
+        if (!ids.length) throw 'Debes seleccionar al menos una cuota.'
+        const params = new URLSearchParams()
+        ids.forEach((id) => params.append('quota_ids[]', String(id)))
+        url += '?' + params.toString()
+      } else {
+        url += '/' + quotaIdOrIds
+      }
 
       try {
-        return await downloadPdfFromUrl(url, 'recibo-cuota-' + quotaId + '.pdf')
+        const fileLabel = Array.isArray(quotaIdOrIds) ? quotaIdOrIds.join('-') : quotaIdOrIds
+        return await downloadPdfFromUrl(url, 'recibo-cuota-' + fileLabel + '.pdf')
       } catch (err) {
         console.error(err)
-        throw 'No se pudo descargar el recibo'
+        const msg = typeof err === 'string' ? err : err?.message
+        throw (msg && msg !== 'download-failed') ? msg : 'No se pudo descargar el recibo'
       }
     },
     async getAvailableQuotaInDayByArea(data) {
