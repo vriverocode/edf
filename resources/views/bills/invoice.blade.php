@@ -431,6 +431,23 @@
                     <td class="right">{{ number_format($waterAmount, 2) }}</td>
                 </tr>
                 @endif
+                @foreach($multaItems ?? [] as $multa)
+                <tr>
+                    <td>
+                        MULTA{{ !empty($multa['number']) ? ' ('.$multa['number'].')' : '' }} - {{ strtoupper($multa['description']) }}
+                        @if(!empty($multa['installment_number']))
+                        <span style="font-size:8.5px; color:#555;">(CUOTA {{ $multa['installment_number'] }}/{{ $multa['installments'] }})</span>
+                        @endif
+                    </td>
+                    <td class="right">{{ number_format($multa['amount'], 2) }}</td>
+                </tr>
+                @endforeach
+                @if(($otherExtrasAmount ?? 0) > 0)
+                <tr>
+                    <td>OTROS CARGOS DEL MES</td>
+                    <td class="right">{{ number_format($otherExtrasAmount, 2) }}</td>
+                </tr>
+                @endif
             </tbody>
         </table>
 

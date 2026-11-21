@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use Carbon\Carbon;
 use App\Models\Maintenance;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 
 class AutocompletarMantenimiento extends Command
@@ -31,8 +31,10 @@ class AutocompletarMantenimiento extends Command
             ->whereDate('date', '<=', now('America/Lima'))
             ->chunkById(100, function ($maintenances) {
                 foreach ($maintenances as $maintenance) {
+                    // El modelo no castea `date`, así que puede llegar como
+                    // string desde la BD. Carbon::parse lo normaliza.
                     $maintenanceOverDateTime = Carbon::parse(
-                        $maintenance->date->toDateString() . ' ' . $maintenance->time_to,
+                        Carbon::parse($maintenance->date)->toDateString().' '.($maintenance->time_to ?: '00:00:00'),
                         'America/Lima'
                     );
                     if ($maintenanceOverDateTime->gt(now('America/Lima'))) {

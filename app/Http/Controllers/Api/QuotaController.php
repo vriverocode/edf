@@ -77,6 +77,27 @@ class QuotaController extends Controller
     }
 
     /**
+     * Lee el filtro quota_ids (acepta quota_ids[]=1&quota_ids[]=2 o quota_ids=1,2).
+     */
+    private function quotaIdsFrom(Request $request): array
+    {
+        $ids = $request->input('quota_ids', []);
+
+        if (is_string($ids)) {
+            $ids = explode(',', $ids);
+        }
+
+        if (! is_array($ids)) {
+            $ids = [$ids];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map('intval', $ids),
+            fn (int $id) => $id > 0
+        )));
+    }
+
+    /**
      * Display a listing of the resource.
      */
     public function index(Request $request)
@@ -487,93 +508,94 @@ class QuotaController extends Controller
 
             foreach ($request->departments as $deptInput) {
                 $departamentId = (int) $deptInput['departament_id'];
+                if ($deptInput['total_amount'] > 0) {
+                    $exists = Quota::where('departament_id', $departamentId)
+                        ->where('month', $month)
+                        ->where('year', $year)
+                        ->exists();
 
-                $exists = Quota::where('departament_id', $departamentId)
-                    ->where('month', $month)
-                    ->where('year', $year)
-                    ->exists();
+                    if ($exists) {
+                        $skipped[] = [
+                            'departament_id' => $departamentId,
+                            'number' => Departament::where('id', $departamentId)->value('number'),
+                            'reason' => 'Ya existe una cuota para este periodo',
+                        ];
 
-                if ($exists) {
-                    $skipped[] = [
-                        'departament_id' => $departamentId,
-                        'number' => Departament::where('id', $departamentId)->value('number'),
-                        'reason' => 'Ya existe una cuota para este periodo',
-                    ];
+                        continue;
+                    }
 
-                    continue;
-                }
+                    $departament = Departament::findOrFail($departamentId);
 
-                $departament = Departament::findOrFail($departamentId);
+                    $chargesToLink = [];
+                    foreach ($deptInput['charges'] ?? [] as $chargeInput) {
+                        if (! empty($chargeInput['id'])) {
+                            $existingCharge = DepartmentCharge::find($chargeInput['id']);
+                            if ($existingCharge && $existingCharge->departament_id == $departamentId) {
+                                $chargesToLink[] = $existingCharge;
+                            }
 
-                $chargesToLink = [];
-                foreach ($deptInput['charges'] ?? [] as $chargeInput) {
-                    if (! empty($chargeInput['id'])) {
-                        $existingCharge = DepartmentCharge::find($chargeInput['id']);
-                        if ($existingCharge && $existingCharge->departament_id == $departamentId) {
-                            $chargesToLink[] = $existingCharge;
+                            continue;
                         }
 
-                        continue;
+                        $monthlyAmount = round($chargeInput['total_amount'] / $chargeInput['installments'], 2);
+
+                        $charge = DepartmentCharge::create([
+                            'departament_id' => $departamentId,
+                            'description' => $chargeInput['description'],
+                            'total_amount' => $chargeInput['total_amount'],
+                            'monthly_amount' => $monthlyAmount,
+                            'installments' => $chargeInput['installments'],
+                            'paid_installments' => 0,
+                            'status' => 1,
+                            'start_month' => $month,
+                            'start_year' => $year,
+                        ]);
+
+                        $chargesToLink[] = $charge;
                     }
 
-                    $monthlyAmount = round($chargeInput['total_amount'] / $chargeInput['installments'], 2);
+                    $extraAmount = round(collect($chargesToLink)->sum('monthly_amount'), 2);
 
-                    $charge = DepartmentCharge::create([
+                    $waterAmount = round((float) ($deptInput['water_amount'] ?? 0), 2);
+                    $totalAmount = round((float) $deptInput['total_amount'], 2);
+                    $maintenanceAmount = round($totalAmount - $waterAmount, 2);
+                    $amount = round($totalAmount + $extraAmount, 2);
+
+                    $tenantPivotId = MonthlyQuotaService::findActiveTenantPivotId($departamentId);
+                    $tenantPays = $departament->tenant_pays_quota ?? false;
+
+                    $months = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+                    $quota = Quota::create([
                         'departament_id' => $departamentId,
-                        'description' => $chargeInput['description'],
-                        'total_amount' => $chargeInput['total_amount'],
-                        'monthly_amount' => $monthlyAmount,
-                        'installments' => $chargeInput['installments'],
-                        'paid_installments' => 0,
+                        'peoples_x_departments_id' => ($tenantPays && $tenantPivotId) ? $tenantPivotId : null,
+                        'month' => $month,
+                        'year' => $year,
+                        'due_date' => Carbon::create($year, $month, 1)->endOfMonth()->format('Y-m-d'),
+                        'maintenance_amount' => $maintenanceAmount,
+                        'water_amount' => $waterAmount,
+                        'extra_amount' => $extraAmount,
+                        'amount' => $amount,
+                        'number' => 'A'.substr($departament->number, -3).'-'.$month.rand(1000, 9999),
+                        'type' => $departament->type == 1 ? 1 : 2,
+                        'description' => 'Cuota manual: '.$months[$month].' - '.$year,
                         'status' => 1,
-                        'start_month' => $month,
-                        'start_year' => $year,
                     ]);
 
-                    $chargesToLink[] = $charge;
-                }
-
-                $extraAmount = round(collect($chargesToLink)->sum('monthly_amount'), 2);
-
-                $waterAmount = round((float) ($deptInput['water_amount'] ?? 0), 2);
-                $totalAmount = round((float) $deptInput['total_amount'], 2);
-                $maintenanceAmount = round($totalAmount - $waterAmount, 2);
-                $amount = round($totalAmount + $extraAmount, 2);
-
-                $tenantPivotId = MonthlyQuotaService::findActiveTenantPivotId($departamentId);
-                $tenantPays = $departament->tenant_pays_quota ?? false;
-
-                $months = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-
-                $quota = Quota::create([
-                    'departament_id' => $departamentId,
-                    'peoples_x_departments_id' => ($tenantPays && $tenantPivotId) ? $tenantPivotId : null,
-                    'month' => $month,
-                    'year' => $year,
-                    'due_date' => Carbon::create($year, $month, 1)->endOfMonth()->format('Y-m-d'),
-                    'maintenance_amount' => $maintenanceAmount,
-                    'water_amount' => $waterAmount,
-                    'extra_amount' => $extraAmount,
-                    'amount' => $amount,
-                    'number' => 'A'.substr($departament->number, -3).'-'.$month.rand(1000, 9999),
-                    'type' => $departament->type == 1 ? 1 : 2,
-                    'description' => 'Cuota manual: '.$months[$month].' - '.$year,
-                    'status' => 1,
-                ]);
-
-                // Vincular los charges a la cuota recien creada
-                foreach ($chargesToLink as $charge) {
-                    $monthIndex = ($year * 12 + $month) - ($charge->start_year * 12 + $charge->start_month) + 1;
-                    if ($monthIndex < 1) {
-                        continue;
+                    // Vincular los charges a la cuota recien creada
+                    foreach ($chargesToLink as $charge) {
+                        $monthIndex = ($year * 12 + $month) - ($charge->start_year * 12 + $charge->start_month) + 1;
+                        if ($monthIndex < 1) {
+                            continue;
+                        }
+                        DB::table('charge_quota')->updateOrInsert(
+                            ['department_charge_id' => $charge->id, 'quota_id' => $quota->id],
+                            ['installment_number' => $monthIndex]
+                        );
                     }
-                    DB::table('charge_quota')->updateOrInsert(
-                        ['department_charge_id' => $charge->id, 'quota_id' => $quota->id],
-                        ['installment_number' => $monthIndex]
-                    );
-                }
 
-                $created++;
+                    $created++;
+                }
             }
 
             DB::commit();
@@ -590,6 +612,53 @@ class QuotaController extends Controller
             'year' => $year,
             'message' => "{$created} cuotas creadas, ".count($skipped).' omitidas',
         ]);
+    }
+
+    private function formatUnitQuota(Quota $item, int $currentQuotaId): array
+    {
+        return [
+            'id' => $item->id,
+            'departament_id' => $item->departament_id,
+            'number' => $item->departament?->number,
+            'type' => $item->departament?->type,
+            'type_short' => match ((int) ($item->departament?->type)) {
+                1 => 'DPT',
+                2 => 'EST',
+                3 => 'DPO',
+                4 => 'LAV',
+                default => 'UNI',
+            },
+            'type_label' => $item->departament?->type_label,
+            'maintenance_amount' => (float) $item->maintenance_amount,
+            'water_amount' => (float) $item->water_amount,
+            'extra_amount' => (float) $item->extra_amount,
+            'amount' => (float) $item->amount,
+            'status' => $item->status,
+            'status_label' => $item->status_label,
+            'status_color' => $item->status_color,
+            'participation_percentage' => $item->departament?->participation_percentage,
+            'has_water_reading' => (bool) $item->water_reading_id,
+            'water_reading_id' => $item->water_reading_id,
+            'waterReading' => $item->waterReading,
+            'multas' => $item->multas
+                ->map(fn ($multa) => [
+                    'id' => $multa->id,
+                    'description' => $multa->description,
+                    'rule' => $multa->rule ? [
+                        'id' => $multa->rule->id,
+                        'code' => $multa->rule->code,
+                        'title' => $multa->rule->title,
+                    ] : null,
+                    'amount' => (float) $multa->amount,
+                    'monthly_amount' => (float) $multa->monthly_amount,
+                    'installments' => (int) $multa->installments,
+                    'paid_installments' => (int) $multa->paid_installments,
+                    'status' => (int) $multa->status,
+                    'installment_number' => (int) ($multa->pivot?->installment_number ?? 0),
+                ])
+                ->values(),
+            'is_current' => (int) $item->id === $currentQuotaId,
+        ];
     }
 
     /**
@@ -630,67 +699,99 @@ class QuotaController extends Controller
         $data['maintenance_participation_percentage'] = $quota->departament?->participation_percentage;
         $data['maintenance_budget_total'] = $monthlyBill?->total_maintenance_budget;
 
-        $tenantPays = (bool) ($quota->departament?->tenant_pays_quota);
-        $responsibleUserId = ($tenantPays && $quota->responsiblePivot?->user_id)
-            ? $quota->responsiblePivot->user_id
-            : $quota->departament?->user_id;
+        $selectedQuotaIds = $this->quotaIdsFrom($request);
 
         $responsibleUnits = collect();
-        if ($responsibleUserId) {
-            $responsibleUnits = Departament::query()
-                ->where('user_id', $responsibleUserId)
+        $unitQuotas = collect();
+
+        if ($selectedQuotaIds !== []) {
+            // La cuota del segmento {id} es la referencia de la vista; si el
+            // cliente no la incluyó en quota_ids, se agrega para que el total
+            // seleccionado siempre la contenga.
+            if (! in_array((int) $quota->id, $selectedQuotaIds, true)) {
+                $selectedQuotaIds[] = (int) $quota->id;
+            }
+
+            $selectedQuery = Quota::query()
+                ->with([
+                    'departament:id,number,type,area,participation_percentage,tenant_pays_quota',
+                    'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price',
+                    'multas.rule',
+                ])
+                ->whereIn('id', $selectedQuotaIds)
                 ->orderBy('type')
-                ->orderBy('number')
-                ->get(['id', 'number', 'type', 'area', 'participation_percentage']);
+                ->orderBy('number');
+
+            if (! $this->isPrivileged($request->user())) {
+                $this->scopeVisibleToUser($selectedQuery, (int) $request->user()->id);
+            }
+
+            $selectedQuotas = $selectedQuery->get();
+
+            if ($selectedQuotas->count() !== count($selectedQuotaIds)) {
+                return $this->returnFail(404, 'Cuota no encontrada');
+            }
+
+            $primaryYear = $quota->resolvedYear();
+            $hasDifferentPeriod = $selectedQuotas->contains(
+                fn (Quota $item) => (int) $item->month !== (int) $quota->month
+                    || $item->resolvedYear() !== $primaryYear
+            );
+
+            if ($hasDifferentPeriod) {
+                return $this->returnFail(422, 'Todas las cuotas seleccionadas deben pertenecer al mismo periodo.');
+            }
+
+            $responsibleUnits = $selectedQuotas
+                ->map(fn (Quota $item) => $item->departament)
+                ->filter()
+                ->unique('id')
+                ->sortBy([
+                    ['type', 'asc'],
+                    ['number', 'asc'],
+                ])
+                ->values();
+
+            $unitQuotas = $selectedQuotas
+                ->map(fn (Quota $item) => $this->formatUnitQuota($item, (int) $quota->id))
+                ->values();
+        } else {
+            $tenantPays = (bool) ($quota->departament?->tenant_pays_quota);
+            $responsibleUserId = ($tenantPays && $quota->responsiblePivot?->user_id)
+                ? $quota->responsiblePivot->user_id
+                : $quota->departament?->user_id;
+
+            if ($responsibleUserId) {
+                $responsibleUnits = Departament::query()
+                    ->where('user_id', $responsibleUserId)
+                    ->orderBy('type')
+                    ->orderBy('number')
+                    ->get(['id', 'number', 'type', 'area', 'participation_percentage']);
+            }
+
+            if ($responsibleUnits->isNotEmpty()) {
+                $unitQuotas = Quota::query()
+                    ->with([
+                        'departament:id,number,type,participation_percentage,tenant_pays_quota',
+                        'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price',
+                        'multas.rule',
+                    ])
+                    ->whereIn('departament_id', $responsibleUnits->pluck('id'))
+                    ->where('month', $month)
+                    ->where(function ($q) use ($year) {
+                        $q->where('year', $year)
+                            ->orWhereNull('year');
+                    })
+                    ->orderBy('type')
+                    ->orderBy('number')
+                    ->get()
+                    ->map(fn (Quota $item) => $this->formatUnitQuota($item, (int) $quota->id))
+                    ->values();
+            }
         }
 
         $data['responsible_units'] = $responsibleUnits;
         $data['predio'] = $responsibleUnits->pluck('number')->filter()->values();
-
-        $unitQuotas = collect();
-        if ($responsibleUnits->isNotEmpty()) {
-            $unitQuotas = Quota::query()
-                ->with([
-                    'departament:id,number,type,participation_percentage,tenant_pays_quota',
-                    'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price',
-                ])
-                ->whereIn('departament_id', $responsibleUnits->pluck('id'))
-                ->where('month', $month)
-                ->where(function ($q) use ($year) {
-                    $q->where('year', $year)
-                        ->orWhereNull('year');
-                })
-                ->orderBy('type')
-                ->orderBy('number')
-                ->get()
-                ->map(fn ($item) => [
-                    'id' => $item->id,
-                    'departament_id' => $item->departament_id,
-                    'number' => $item->departament?->number,
-                    'type' => $item->departament?->type,
-                    'type_short' => match ((int) ($item->departament?->type)) {
-                        1 => 'DPT',
-                        2 => 'EST',
-                        3 => 'DPO',
-                        4 => 'LAV',
-                        default => 'UNI',
-                    },
-                    'type_label' => $item->departament?->type_label,
-                    'maintenance_amount' => (float) $item->maintenance_amount,
-                    'water_amount' => (float) $item->water_amount,
-                    'extra_amount' => (float) $item->extra_amount,
-                    'amount' => (float) $item->amount,
-                    'status' => $item->status,
-                    'status_label' => $item->status_label,
-                    'status_color' => $item->status_color,
-                    'participation_percentage' => $item->departament?->participation_percentage,
-                    'has_water_reading' => (bool) $item->water_reading_id,
-                    'water_reading_id' => $item->water_reading_id,
-                    'waterReading' => $item->waterReading,
-                    'is_current' => (int) $item->id === (int) $quota->id,
-                ]);
-        }
-
         $data['unit_quotas'] = $unitQuotas->values();
         $data['unit_quotas_total'] = round((float) $unitQuotas->sum('amount'), 2);
 
@@ -777,6 +878,13 @@ class QuotaController extends Controller
                 ?? $quota->pays->first();
             $quotaIds = $pay->consolidatedQuotaIds();
             $otherIds = array_filter($quotaIds, fn ($id) => (int) $id !== (int) $quota->id);
+
+            // Si la vista pidió un conjunto explícito, no mostrar cuotas del
+            // pago consolidado que queden fuera de esa selección.
+            if ($selectedQuotaIds !== []) {
+                $otherIds = array_values(array_intersect($otherIds, $selectedQuotaIds));
+            }
+
             if ($otherIds) {
                 $consolidatedQuotas = Quota::query()
                     ->with([

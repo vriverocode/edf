@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::table('departaments', function (Blueprint $table) {
             //
-            $table->integer('is_for_test')->after('rent_type')->default(0);
+            // $table->integer('is_for_test')->after('rent_type')->default(0);
         });
     }
 

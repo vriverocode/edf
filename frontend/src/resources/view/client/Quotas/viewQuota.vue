@@ -33,6 +33,21 @@ const expenses = ref([])
 const responsibleUnits = ref([])
 const unitQuotas = ref([])
 
+// IDs del grupo acumulado que se abrió desde quotasByUserList. Si viene más de
+// uno, la vista muestra solo esas cuotas y no todas las unidades del mes.
+const routeQuotaIds = computed(() => {
+  const raw = route.query.quota_ids
+  const values = Array.isArray(raw) ? raw : String(raw || '').split(',')
+  return [...new Set(values.map(Number).filter((id) => id > 0))]
+})
+
+const selectedQuotaIds = computed(() => {
+  const primaryId = Number(route.params.id || route.query.id)
+  return [...new Set([primaryId, ...routeQuotaIds.value].filter((id) => id > 0))]
+})
+
+const hasQuotaSelection = computed(() => selectedQuotaIds.value.length > 1)
+
 const departmentTypeLabel = (type) => {
   const labels = { 1: 'DPT', 2: 'EST', 3: 'DPO', 4: 'LAV' }
   return labels[type] || 'UNI'
@@ -219,6 +234,53 @@ const creditApplied = computed(() => Number(payData.value?.credit_applied || 0))
 // Total final = total del mes menos el saldo a favor aplicado
 const finalTotal = computed(() => round2(grandTotal.value - creditApplied.value))
 
+// Multas vinculadas a las cuotas visibles (una fila por multa y unidad).
+const multaRows = computed(() => {
+  const rows = []
+  const seen = new Set()
+
+  const push = (multa, quota) => {
+    if (!multa) return
+    const quotaId = Number(quota?.id || 0)
+    const key = `${multa.id}-${quotaId}`
+    if (seen.has(key)) return
+    seen.add(key)
+
+    const installments = Number(multa.installments) || 1
+    const installment = Number(
+      multa.installment_number ?? multa.pivot?.installment_number ?? 0
+    )
+    const monthly = multa.monthly_amount != null
+      ? Number(multa.monthly_amount)
+      : Number(multa.amount || 0) / installments
+
+    rows.push({
+      key,
+      id: multa.id,
+      description: multa.description || 'Multa',
+      ruleCode: multa.rule?.code || null,
+      number: quota?.number || quota?.departament?.number || null,
+      installment: installment > 0 ? installment : null,
+      installments,
+      amount: round2(monthly),
+    })
+  }
+
+  if (unitQuotas.value.length) {
+    unitQuotas.value.forEach((quota) => {
+      (quota.multas || []).forEach((multa) => push(multa, quota))
+    })
+  } else if (quotaData.value) {
+    (quotaData.value.multas || []).forEach((multa) => push(multa, quotaData.value))
+  }
+
+  return rows
+})
+
+const multasTotal = computed(() =>
+  round2(multaRows.value.reduce((sum, multa) => sum + Number(multa.amount || 0), 0))
+)
+
 const predioLabel = computed(() => {
   const predio = quotaData.value?.predio
   if (Array.isArray(predio) && predio.length) {
@@ -322,7 +384,8 @@ const unitQuotaForMonth = (unit) => {
 const goToUnitQuota = (unit) => {
   const quotaId = unitQuotaForMonth(unit)
   if (quotaId && Number(quotaId) !== Number(quotaData.value?.id)) {
-    router.push({ name: 'viewQuota', params: { id: quotaId } })
+    // Al abrir otra unidad se sale de la selección acumulada.
+    router.push({ name: 'viewQuota', params: { id: quotaId }, query: {} })
   }
 }
 
@@ -339,21 +402,45 @@ const loadQuota = (id) => {
   responsibleUnits.value = []
   unitQuotas.value = []
   quotaData.value = null
-  fetchQuotaById(id).then(() => fetchQuotaBreakdownDetails(id))
+  // Sin selección múltiple se mantiene la vista clásica: todas las unidades
+  // del responsable en el mes.
+  const quotaIds = hasQuotaSelection.value ? selectedQuotaIds.value : []
+  fetchQuotaById(id, quotaIds).then(() => fetchQuotaBreakdownDetails(id))
 }
 
-const fetchQuotaById = async (id) => {
+const fetchQuotaById = async (id, quotaIds = []) => {
   try {
     isLoading.value = true
     errorMessage.value = null
 
-    const response = await quotaStore.getQuotaById(id)
-    quotaData.value = response.data
-    consolidatedQuotas.value = response.data.consolidated_quotas || []
-    payData.value = response.data.pay
-    expenses.value = response.data.expenses || []
-    responsibleUnits.value = response.data.responsible_units || []
-    unitQuotas.value = response.data.unit_quotas || []
+    const response = await quotaStore.getQuotaById(id, quotaIds)
+    const data = { ...response.data }
+
+    // Filtrado defensivo por si el backend aún no aplica quota_ids. Con el
+    // backend actual estos arreglos ya vienen limitados a la selección.
+    if (quotaIds.length) {
+      const ids = new Set(quotaIds.map(Number))
+      const units = (data.unit_quotas || []).filter((q) => ids.has(Number(q.id)))
+      const unitDeptIds = new Set(units.map((q) => Number(q.departament_id)))
+      const responsible = (data.responsible_units || [])
+        .filter((u) => unitDeptIds.has(Number(u.id)))
+
+      data.unit_quotas = units
+      data.responsible_units = responsible
+      data.consolidated_quotas = (data.consolidated_quotas || [])
+        .filter((q) => ids.has(Number(q.id)))
+
+      if (responsible.length) {
+        data.predio = responsible.map((u) => u.number).filter(Boolean)
+      }
+    }
+
+    quotaData.value = data
+    consolidatedQuotas.value = data.consolidated_quotas || []
+    payData.value = data.pay
+    expenses.value = data.expenses || []
+    responsibleUnits.value = data.responsible_units || []
+    unitQuotas.value = data.unit_quotas || []
 
   } catch (err) {
     console.error('Error al obtener la cuota:', err)
@@ -379,8 +466,14 @@ const fetchQuotaBreakdownDetails = async (id) => {
 const downloadReceipt = async () => {
   const currentQuotaId = quotaData.value?.id
   if (!currentQuotaId) return
+
+  // Con una selección múltiple se descarga el mismo recibo combinado que se
+  // está viendo, no solo la cuota principal.
+  const ids = [...new Set([Number(currentQuotaId), ...selectedQuotaIds.value])]
+    .filter((id) => id > 0)
+
   try {
-    await quotaStore.downloadQuotaReceipt(currentQuotaId)
+    await quotaStore.downloadQuotaReceipt(ids.length > 1 ? ids : currentQuotaId)
   } catch (message) {
     Notify.create({
       color: 'negative',
@@ -404,8 +497,9 @@ const expenseAmountByPercent = (expense) => {
 }
 
 watch(
-  () => route.params.id || route.query.id,
-  (id) => loadQuota(id),
+  () => [route.params.id, route.query.id, route.query.quota_ids],
+  () => loadQuota(route.params.id || route.query.id),
+  { deep: true },
 )
 
 loadQuota(route.params.id || route.query.id)
@@ -468,7 +562,7 @@ loadQuota(route.params.id || route.query.id)
               <span class="invoice-info-item__value">{{ quotaData.responsible_pivot?.user?.name ?? quotaData.departament?.owner?.name ?? '—' }}</span>
             </div>
             <div class="invoice-info-item items-end">
-              <span class="invoice-info-item__label">Total mes (todas las unidades)</span>
+              <span class="invoice-info-item__label">{{ hasQuotaSelection ? 'Total seleccionado' : 'Total mes (todas las unidades)' }}</span>
               <span class="invoice-info-item__value">{{ amountPrefix }} {{ money(finalTotal) }}</span>
             </div>
             <div class="invoice-info-item">
@@ -564,7 +658,7 @@ loadQuota(route.params.id || route.query.id)
 
         <!-- ═══ Desglose de cuotas del mes ═══ -->
         <div class="invoice-section" style="margin-bottom: 0px; padding-bottom: 0px;">
-          <div class="invoice-section__title">Desglose de cuotas del mes</div>
+          <div class="invoice-section__title">{{ hasQuotaSelection ? 'Cuotas seleccionadas' : 'Desglose de cuotas del mes' }}</div>
 
           <!-- Unidades DPT / EST / DPO -->
           <div v-if="sortedUnitQuotas.length" class="invoice-table mb-4">
@@ -612,7 +706,7 @@ loadQuota(route.params.id || route.query.id)
             </div>
             <div class="invoice-table__row" style="background: #f9fafb; font-weight: 700;">
               <div class="invoice-table__col invoice-table__col--unit">
-                TOTAL <br> ({{ sortedUnitQuotas.length }} unidades)
+                TOTAL <br> ({{ sortedUnitQuotas.length }} {{ hasQuotaSelection ? 'cuotas' : 'unidades' }})
               </div>
               <div class="invoice-table__col invoice-table__col--amount">
                 {{ amountPrefix }} {{ money(totalMaintenance) }}
@@ -711,6 +805,34 @@ loadQuota(route.params.id || route.query.id)
               <span class="text-gray-900">Subtotal extras</span>
               <span class="text-orange-700">{{ amountPrefix }} {{ money(totalExtras) }}</span>
             </div>
+          </div>
+        </div>
+
+        <!-- ═══ Multas y sanciones ═══ -->
+        <div v-if="multaRows.length" class="invoice-section">
+          <div class="invoice-section__title">Multas y sanciones</div>
+          <div
+            v-for="multa in multaRows"
+            :key="'multa-' + multa.key"
+            class="flex justify-between items-start py-1.5 text-sm border-b border-gray-100 gap-3"
+          >
+            <div class="flex flex-col">
+              <span class="font-medium text-gray-800">{{ multa.description }}</span>
+              <span class="text-xs text-gray-500">
+                <template v-if="multa.ruleCode">[{{ multa.ruleCode }}] </template>
+                <template v-if="multa.number">UI {{ multa.number }}</template>
+                <template v-if="multa.installment">
+                  <span v-if="multa.number"> · </span>Cuota {{ multa.installment }}/{{ multa.installments }}
+                </template>
+              </span>
+            </div>
+            <span class="text-orange-700 font-medium whitespace-nowrap">
+              {{ amountPrefix }} {{ money(multa.amount) }}
+            </span>
+          </div>
+          <div class="flex justify-between items-center py-1.5 text-sm font-bold border-t border-gray-300 mt-1">
+            <span class="text-gray-900">Subtotal multas</span>
+            <span class="text-orange-700">{{ amountPrefix }} {{ money(multasTotal) }}</span>
           </div>
         </div>
 
@@ -826,7 +948,7 @@ loadQuota(route.params.id || route.query.id)
             <span>{{ amountPrefix }} {{ money(subMaintenance) }}</span>
           </div>
           <div v-if="subExtras > 0" class="invoice-totals__row">
-            <span>Sub-total cargos extras</span>
+            <span>{{ multasTotal > 0 ? 'Sub-total cargos extras y multas' : 'Sub-total cargos extras' }}</span>
             <span>{{ amountPrefix }} {{ money(subExtras) }}</span>
           </div>
           <div v-if="creditApplied > 0" class="invoice-totals__row">
@@ -834,7 +956,7 @@ loadQuota(route.params.id || route.query.id)
             <span class="text-green-600">- {{ amountPrefix }} {{ money(creditApplied) }}</span>
           </div>
           <div class="invoice-totals__row invoice-totals__row--grand">
-            <span>TOTAL DEL MES</span>
+            <span>{{ hasQuotaSelection ? 'TOTAL SELECCIONADO' : 'TOTAL DEL MES' }}</span>
             <span>{{ amountPrefix }} {{ money(finalTotal) }}</span>
           </div>
         </div>

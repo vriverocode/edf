@@ -68,15 +68,46 @@ onMounted(() => fetchCharges())
     </div>
     <div style="height: 90%; overflow: auto;">
       <div class="px-4 pt-2 md:px-36">
-        <div class="w-full">
-          <q-select dense outlined v-model="filters.status" label="Estado" color="primary"
-            :options="statusOptions" option-label="label" option-value="value"
-            emit-value map-options clearable @clear="applyFilters" @update:model-value="applyFilters" />
+        <div class="row q-col-gutter-sm items-center mb-4">
+          <div class="col-12 col-md-6">
+            <q-select
+              v-model="filters.status"
+              :options="statusOptions"
+              option-label="label"
+              option-value="value"
+              dense
+              borderless
+              class="form__inputsList"
+              color="primary"
+              emit-value
+              map-options
+              label="Estado"
+              clearable
+              @clear="applyFilters"
+              @update:model-value="applyFilters"
+            />
+          </div>
+
+          <div class="col-12 col-md-6">
+            <q-input
+              v-model="filters.search"
+              dense
+              borderless
+              class="form__inputsList"
+              color="primary"
+              placeholder="Buscar por departamento o descripción..."
+              clearable
+              debounce="500"
+              @update:model-value="applyFilters"
+              @keyup.enter="applyFilters"
+              @clear="applyFilters"
+            >
+              <template #prepend>
+                <q-icon name="eva-search-outline" />
+              </template>
+            </q-input>
+          </div>
         </div>
-        <q-input class="mt-2" dense outlined v-model="filters.search" placeholder="Buscar por departamento o descripción..."
-          @keyup.enter="applyFilters" clearable @clear="applyFilters" color="teal">
-          <template v-slot:prepend><q-icon name="eva-search-outline" /></template>
-        </q-input>
 
         <div v-if="loading" class="flex justify-center items-center py-20">
           <q-spinner-dots color="primary" size="7rem" />
@@ -131,3 +162,21 @@ onMounted(() => fetchCharges())
     </div>
   </div>
 </template>
+
+<style scoped lang="scss">
+.form__inputsList {
+  & :deep(.q-field__inner) {
+    box-shadow: 0px 3px 4px 0px #bfbfbf48;
+    border-radius: 0.5rem;
+    border: 1px solid rgb(223, 223, 223);
+    background: white;
+    padding: 0px 1rem;
+  }
+}
+
+@media (max-width: 780px) {
+  .form__inputsList :deep(.q-field__inner) {
+    padding: 0.1rem 1rem;
+  }
+}
+</style>

@@ -223,6 +223,6 @@ class ExpenseController extends Controller
 
         $file->move($destination, $name);
 
-        return config('app.url')."storage/images/expenses/{$name}";
+        return config('app.url')."/public/storage/images/expenses/{$name}";
     }
 }

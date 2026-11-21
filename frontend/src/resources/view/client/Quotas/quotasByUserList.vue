@@ -149,8 +149,20 @@ const goTo = (quota) => {
 }
 
 const goToDetail = (quota) => {
-  const id = quota.details?.[0]?.id ?? null
-  if (id) router.push({ name: 'viewQuota', params: { id } })
+  // La tarjeta es un grupo acumulado: abrir el detalle con todas las cuotas
+  // que lo componen, no solo con la primera.
+  const ids = [...new Set(
+    quotaDetailIds(quota)
+      .map(Number)
+      .filter((id) => id > 0)
+  )]
+  if (!ids.length) return
+
+  router.push({
+    name: 'viewQuota',
+    params: { id: ids[0] },
+    query: ids.length > 1 ? { quota_ids: ids.join(',') } : {},
+  })
 }
 
 const downloadingId = ref(null)
@@ -518,7 +530,7 @@ onMounted(() => {
                    </div> -->
                    <div class="mt-0">
                      <q-btn dense flat no-caps icon="eva-download-outline" color="primary"
-                       label="Descargar estado de cuenta" class="text-caption px-0"
+                       label="Descargar recibo de mantenimiento" class="text-caption px-0"
                        :loading="downloadingId === quota.id" @click.stop="downloadQuotaPdf(quota)" />
                    </div>
                  </div>

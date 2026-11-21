@@ -98,7 +98,9 @@ class BillInvoiceService
 
     public function buildInvoiceData(Quota $quota, ?Collection $allQuotas = null): array
     {
-        $quotas = $allQuotas && $allQuotas->isNotEmpty() ? $allQuotas : collect([$quota]);
+        $quotas = $allQuotas && $allQuotas->isNotEmpty()
+            ? $allQuotas
+            : $quota->newCollection([$quota]);
         $departament = $quota->departament;
         $owner = $departament->owner;
         $responsiblePivot = $quota->responsiblePivot;
@@ -111,6 +113,38 @@ class BillInvoiceService
         $maintenanceAmount = (float) $quotas->sum('maintenance_amount');
         $waterAmount = (float) $quotas->sum('water_amount');
         $totalAmount = (float) $quotas->sum('amount');
+
+        // Multas vinculadas a las cuotas del recibo. Se listan por unidad y
+        // cuota (installment_number) para que el desglose del PDF cuadre con
+        // el total, ya que `extra_amount` suma cargos de departamento + multas.
+        $quotas->loadMissing('multas.rule');
+
+        $multaItems = [];
+        foreach ($quotas as $currentQuota) {
+            foreach ($currentQuota->multas as $multa) {
+                $multaItems[] = [
+                    'id' => $multa->id,
+                    'description' => $multa->description,
+                    'rule_code' => $multa->rule?->code,
+                    'number' => $currentQuota->departament?->number,
+                    'installment_number' => (int) ($multa->pivot?->installment_number ?? 0),
+                    'installments' => (int) ($multa->installments ?? 1),
+                    'amount' => (float) $multa->monthly_amount,
+                ];
+            }
+        }
+
+        $extraAmount = round((float) $quotas->sum('extra_amount'), 2);
+        $multasAmount = round((float) array_sum(array_map(
+            fn (array $multa) => $multa['amount'],
+            $multaItems
+        )), 2);
+        // Se deriva del total para que las líneas del recibo cuadren siempre,
+        // incluso con diferencias de redondeo entre amount y sus componentes.
+        $otherExtrasAmount = round(max(
+            0,
+            $totalAmount - $maintenanceAmount - $waterAmount - $multasAmount
+        ), 2);
 
         // Construir listado de lecturas de agua individuales por cada cuota/departamento
         $waterReadings = $this->formatWaterReadingList($quotas);
@@ -268,7 +302,11 @@ class BillInvoiceService
             'year' => $year,
             'maintenanceAmount' => $maintenanceAmount,
             'waterAmount' => $waterAmount,
+            'extraAmount' => $extraAmount,
             'totalAmount' => $totalAmount,
+            'multasAmount' => $multasAmount,
+            'otherExtrasAmount' => $otherExtrasAmount,
+            'multaItems' => $multaItems,
             'waterConsumption' => $waterConsumption,
             'waterPricePerM3' => $waterPricePerM3,
             'commonWaterConsumption' => $monthlyBill->common_water_consumption_m3 ?? 0,

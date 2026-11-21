@@ -10,7 +10,7 @@ export const useConfigStore = defineStore('config', {
     versionInfo: null,
     downloadProgress: 0,
     isDownloading: false,
-    currentAppVersionCode: 48, // Aquí colocas el versionCode actual de tu app compilada
+    currentAppVersionCode: 50, // Aquí colocas el versionCode actual de tu app compilada
     balanceUrl: '',
   }),
   actions: {
