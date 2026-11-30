@@ -2,16 +2,16 @@
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import iconsApp from '@/assets/icons/index'
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import { usePaginationState } from '@/composables/usePaginationState';
 
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 
 const lastPage = ref(1)
 const ready = ref(false)
 const router = useRouter()
 
-const apartments = ref([])
+const units = ref([])
 const searchNumber = ref('')
 const searchName = ref('')
 const searchTimeout = ref(null)
@@ -23,11 +23,11 @@ const { page, restoreFromQuery, syncToUrl, onPageChange } = usePaginationState({
   ]
 })
 
-const getApartment = (needReload = true) => {
+const getUnits = (needReload = true) => {
   ready.value = !needReload;
-  apartmentStore.getInhabitedDepartments(page.value, { number: searchNumber.value, name: searchName.value })
+  unitStore.getInhabitedUnits(page.value, { number: searchNumber.value, name: searchName.value })
     .then((response) => {
-      apartments.value = response.data.data;
+      units.value = response.data.data;
       lastPage.value = response.data.last_page;
       ready.value = true;
     })
@@ -42,17 +42,17 @@ const onSearchInput = () => {
   searchTimeout.value = setTimeout(() => {
     page.value = 1
     syncToUrl()
-    getApartment(false)
+    getUnits(false)
   }, 400)
 }
 
-const goToResidentsInfo = (apartmentId) => {
-  router.push('/security/department/' + apartmentId + '/residents')
+const goToResidentsInfo = (unitId) => {
+  router.push('/security/department/' + unitId + '/residents')
 }
 
 onMounted(() => {
   restoreFromQuery()
-  getApartment()
+  getUnits()
 })
 </script>
 
@@ -62,7 +62,7 @@ onMounted(() => {
       <div class="row pb-4">
         <div class="col-6">
           <q-input v-model="searchNumber" outlined dense color="primary" clearable
-            placeholder="Buscar por # de departamento" class="w-full pr-5" @update:model-value="onSearchInput">
+            placeholder="Buscar por # de unidad" class="w-full pr-5" @update:model-value="onSearchInput">
             <template v-slot:prepend>
               <q-icon name="eva-search-outline" color="grey-6" />
             </template>
@@ -77,26 +77,26 @@ onMounted(() => {
           </q-input>
         </div>
       </div>
-      <template v-if="apartments.length > 0">
-        <div class="px-2 pt-3 mt-4 apartamentContainer relative" v-for="apartment in apartments" :key="apartment.id">
+      <template v-if="units.length > 0">
+        <div class="px-2 pt-3 mt-4 unitContainer relative" v-for="unit in units" :key="unit.id">
           <div class="flex items-center w-full pb-3">
             <div class="imgItem__container w">
-              <div v-html="iconsApp.apartment" class="flex flex-center px-0 h-full" />
+              <div v-html="iconsApp.unit" class="flex flex-center px-0 h-full" />
             </div>
             <div class="px-2 infoItem">
               <div class="text-bold text-black"
                 style="font-weight: bold; font-size: 1.3rem; text-transform: uppercase;">
-                #{{ apartment.number }}
+                #{{ unit.number }}
               </div>
               <div class="mt-1 ellipsis w-full" style="font-weight: 500; font-size: 0.89rem;">
-                Ubicación: {{ apartment.address }}
+                Ubicación: {{ unit.address }}
               </div>
             </div>
           </div>
           <div class="flex w-full justify-end py-1" style="border-top: 1px solid lightgrey;">
             <div>
               <q-btn icon="eva-people-outline" class="mx-1" flat color="primary" round size="0.85rem"
-                @click="goToResidentsInfo(apartment.id)">
+                @click="goToResidentsInfo(unit.id)">
                 <q-tooltip class="bg-primary text-white text-body2" :offset="[10, 10]">
                   Ver residentes
                 </q-tooltip>
@@ -109,12 +109,12 @@ onMounted(() => {
         </div>
         <div class="flex justify-center mt-4">
           <q-pagination v-model="page" color="primary" :max="lastPage" :max-pages="4" :boundary-numbers="false"
-            @update:model-value="onPageChange(getApartment)" />
+            @update:model-value="onPageChange(getUnits)" />
         </div>
       </template>
       <template v-else>
         <div class="h-full w-full font-medium text-center pt-20 text-h6">
-          No hay departamentos habitados 😕
+          No hay unidades habitados 😕
         </div>
       </template>
     </div>
@@ -144,7 +144,7 @@ onMounted(() => {
   width: calc(100% - 4.2rem);
 }
 
-.apartamentContainer {
+.unitContainer {
   overflow: hidden;
   border-radius: .5rem;
   box-shadow: 0px 2px 6px 0px rgb(199, 199, 199);

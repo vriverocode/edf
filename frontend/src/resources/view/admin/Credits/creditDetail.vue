@@ -12,13 +12,13 @@ const balance = ref(0)
 const transactions = ref([])
 const loading = ref(true)
 const loadingTransactions = ref(true)
-const departament = ref({})
+const unit = ref({})
 
 const getBalance = () => {
   payStore.getCreditBalance(deptId)
     .then((response) => {
       balance.value = response.data?.balance || 0
-      departament.value = response.data?.departament || {}
+      unit.value = response.data?.unit || {}
     })
     .catch(() => {})
 }
@@ -70,8 +70,8 @@ onMounted(() => {
         <div class="px-4 pt-4 md:px-36">
           <div class="bg-primary text-white rounded-xl p-5 mb-4 ">
             <div>
-              <div class="text-sm opacity-80 mb-1">Departamento</div>
-              <div class="text-xl font-bold">{{ departament?.number || '---' }}</div>
+              <div class="text-sm opacity-80 mb-1">Unidad</div>
+              <div class="text-xl font-bold">{{ unit?.number || '---' }}</div>
             </div>
             <div class="flex column items-end">
               <div class="text-sm opacity-80 mb-1 pt-3">Saldo actual</div>

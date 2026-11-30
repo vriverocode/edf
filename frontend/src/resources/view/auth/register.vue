@@ -62,14 +62,22 @@ const onSubmit = async () => {
       return
     }
 
-    const registrationToken = response?.data?.registration_token
+    const accessToken = response?.data?.token
 
-    if (!registrationToken) {
+    if (!accessToken) {
       Notify.create({ color: 'negative', message: 'No se pudo iniciar el registro', timeout: 3000 })
       return
     }
 
-    sessionStorage.setItem('registration_token', registrationToken)
+    // La cuenta queda autenticada para completar el paso de comunidad.
+    authServices.saveToken(accessToken, { persist: true })
+
+    try {
+      await authServices.currentUser()
+    } catch (error) {
+      console.error('No se pudo cargar el usuario tras el registro:', error)
+    }
+
     router.push('/register/comunidad')
   } catch (error) {
     const message =
@@ -157,13 +165,12 @@ const onSubmit = async () => {
       </div>
 
       <div class="mb-0">
-        <label class="mb-[0.45rem] block text-[0.86rem] font-bold text-brand-ink" for="register-password">
+        <label class="mb-[0.45rem] block text-[0.86rem] font-bold text-brand-ink">
           Contraseña
         </label>
         <q-input
-          id="register-password"
           v-model="form.password"
-          class="auth-field"
+          class="auth-field passw__field"
           borderless
           color="primary"
           placeholder="••••••••"
@@ -190,20 +197,20 @@ const onSubmit = async () => {
           </template>
         </q-input>
 
-        <ul class="mb-2 ">
-          <li
+        <div class="mb-3 pl-1 row">
+          <div
             v-for="check in passwordChecks"
             :key="check.label"
-            class="flex items-center gap-1.5 text-[0.72rem] leading-tight"
-            :class="check.valid ? 'text-brand-green' : 'text-brand-muted'"
+            class="col-12  flex items-center gap-1.5 mt-2 text-[0.72rem] leading-tight"
+            :class="check.valid ? 'text-brand-green' : 'text-red-950'"
           >
             <q-icon
-              :name="check.valid ? 'eva-checkmark-circle-2-outline' : 'eva-radio-button-off-outline'"
+              :name="check.valid ? 'eva-checkmark-circle-2-outline' : 'eva-close-circle-outline'"
               class="text-[0.95rem]"
             />
             <span>{{ check.label }}</span>
-          </li>
-        </ul>
+          </div>
+        </div>
       </div>
 
       <q-btn
@@ -238,3 +245,11 @@ const onSubmit = async () => {
     </p>
   </div>
 </template>
+<style lang="scss">
+.passw__field{
+  padding-bottom: 1px;
+  & .q-field__bottom {
+    display: none;
+  }
+}
+</style>

@@ -488,7 +488,7 @@ const submitUploadVoucher = async () => {
               <span class="text-gray-900 font-semibold flex flex-wrap justify-end gap-1 items-center">
                 <span class="bg-primary text-white text-xs px-2 py-1 rounded-md" v-for="quota in pay.quotas"
                   :key="quota.id">
-                  {{ quota.month_label }} (Unidad {{ quota.departament?.number }})
+                  {{ quota.month_label }} (Unidad {{ quota.unit?.number }})
                 </span>
               </span>
             </div>
@@ -593,7 +593,7 @@ const submitUploadVoucher = async () => {
                 </thead>
                 <tbody>
                   <tr v-for="q in pay.consolidated_quotas" :key="q.id">
-                    <td>{{ q.departament?.number ?? '—' }}</td>
+                    <td>{{ q.unit?.number ?? '—' }}</td>
                     <td class="text-right">{{ q.month_label }}</td>
                     <td class="text-right">S/. {{ q.amount.toFixed(2) }}</td>
                   </tr>

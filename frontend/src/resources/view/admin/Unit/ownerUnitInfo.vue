@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { usePayStore } from '@/services/store/pay.store'
 import { useReserveStore } from '@/services/store/reserve.store'
 import moment from 'moment'
@@ -28,12 +28,12 @@ moment.locale('es-mx', {
   },
 });
 const route = useRoute()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const payStore = usePayStore()
 const reserveStore = useReserveStore()
 
 const loading = ref(true)
-const apartment = ref(null)
+const unit = ref(null)
 const owner = ref(null)
 const ownerPays = ref([])
 const ownerReserves = ref([])
@@ -55,10 +55,10 @@ const paginatedReserves = computed(() => {
 const loadOwnerInfo = async () => {
   loading.value = true
   try {
-    const apartmentResponse = await apartmentStore.getApartmentById(route.params.id)
-    if (apartmentResponse.code !== 200) throw apartmentResponse
-    apartment.value = apartmentResponse.data
-    owner.value = apartmentResponse.data.owner || null
+    const unitResponse = await unitStore.getUnitById(route.params.id)
+    if (unitResponse.code !== 200) throw unitResponse
+    unit.value = unitResponse.data
+    owner.value = unitResponse.data.owner || null
 
     if (!owner.value) {
       ownerPays.value = []
@@ -97,10 +97,10 @@ onMounted(() => {
   <div class="md:px-32 px-2 pb-12 h-full" style="overflow: auto; ">
     <q-card flat bordered class="q-mb-md">
       <q-card-section>
-        <div class="text-h6 text-weight-bold">Propietario del {{ apartment?.type_label }}</div>
-        <div class="text-subtitle2 q-mt-xs" v-if="apartment" style="text-transform: uppercase;">
-          Unidad #{{ apartment.number }} <template v-if="apartment.type == 1">
-            - {{ apartment.address }}
+        <div class="text-h6 text-weight-bold">Propietario del {{ unit?.type_label }}</div>
+        <div class="text-subtitle2 q-mt-xs" v-if="unit" style="text-transform: uppercase;">
+          Unidad #{{ unit.number }} <template v-if="unit.type == 1">
+            - {{ unit.address }}
           </template>
         </div>
       </q-card-section>

@@ -18,12 +18,12 @@ const isGuestsModalOpen = ref(false)
 const filters = ref({
     search: '',
     status: [],
-    departament_id: '',
+    unit_id: '',
 })
 const modal = ref('')
 const activeFilterSearch = ref('')
 const statusOptions = ref([])
-const apartmentOptions = ref([])
+const unitOptions = ref([])
 
 const formatDate = (date) => {
     if (!date) return ''
@@ -48,8 +48,8 @@ const getAirbnbRents = () => {
 
 const isUsingFilter = () => {
     const hasStatus = Array.isArray(filters.value.status) && filters.value.status.length > 0
-    const hasApartment = !!filters.value.departament_id
-    activeFilterSearch.value = filters.value.search || hasStatus || hasApartment ? 'active-filter' : ''
+    const hasUnit = !!filters.value.unit_id
+    activeFilterSearch.value = filters.value.search || hasStatus || hasUnit ? 'active-filter' : ''
 }
 
 const getRentsWithFilter = (newFilter) => {
@@ -63,11 +63,11 @@ const loadFilterOptions = () => {
         .then((response) => {
             if (response.code !== 200) throw response
             statusOptions.value = response.data?.statuses || []
-            apartmentOptions.value = response.data?.apartments || []
+            unitOptions.value = response.data?.units || []
         })
         .catch(() => {
             statusOptions.value = []
-            apartmentOptions.value = []
+            unitOptions.value = []
         })
 }
 
@@ -163,7 +163,7 @@ onMounted(() => {
                                                         </g>
                                                     </svg>
                                                     <div class="q-pt-xs">
-                                                        Apt. #{{ rent.departament?.number || 'N/A' }}
+                                                        Apt. #{{ rent.unit?.number || 'N/A' }}
                                                         <template v-if="rent.quantity">· {{ rent.quantity }}
                                                             huesped(es)</template>
                                                     </div>
@@ -215,8 +215,8 @@ onMounted(() => {
         </template>
 
         <filterModal :dialog="modal === 'filter'" :current-filters="filters" :status-options="statusOptions"
-            :apartment-options="apartmentOptions" title="Filtrar reservas Airbnb"
-            search-label="Buscar por titular, huesped, DNI o departamento" @closeModal="modal = ''"
+            :unit-options="unitOptions" title="Filtrar reservas Airbnb"
+            search-label="Buscar por titular, huesped, DNI o unidad" @closeModal="modal = ''"
             @updateList="getRentsWithFilter" />
 
         <AirbnbGuestsModal v-model="isGuestsModalOpen" :rent="selectedRent" @updated="getAirbnbRents" />

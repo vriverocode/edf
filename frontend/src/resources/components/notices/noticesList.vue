@@ -28,7 +28,7 @@ const goTo = (id) => {
 
 const segmentLabel = (notice) => {
   if (!notice.segment_type || notice.segment_type === 'all') return ''
-  const labels = { tower: 'Torre', floor: 'Piso', department: 'Depto', user: 'Usuario' }
+  const labels = { tower: 'Torre', floor: 'Piso', unit: 'Depto', user: 'Usuario' }
   const label = labels[notice.segment_type] || notice.segment_type
   const ids = Array.isArray(notice.segment_ids) ? notice.segment_ids : []
   return `${label}: ${ids.join(', ')}`

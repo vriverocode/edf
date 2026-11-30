@@ -189,7 +189,7 @@ onMounted(() => {
     <div class="row q-mb-sm q-col-gutter-sm items-center">
       <!-- Búsqueda -->
       <div class="col-12 col-md-4">
-        <q-input v-model="search" dense borderless class="form__inputsReport" label="Buscar por nombre o departamento..."
+        <q-input v-model="search" dense borderless class="form__inputsReport" label="Buscar por nombre o unidad..."
           clearable color="primary" @update:model-value="onSearchChange">
           <template #prepend>
             <q-icon name="eva-search-outline" />
@@ -307,7 +307,7 @@ onMounted(() => {
             {{ row.user?.name ?? '—' }}
           </div>
           <div class="repbok-cell" data-title="Depto." style="text-transform:uppercase">
-            {{ row.quotas?.[0]?.departament?.number ?? '—' }}
+            {{ row.quotas?.[0]?.unit?.number ?? '—' }}
           </div>
           <div class="repbok-cell" data-title="Cuota">
             {{ row.quotas?.[0]?.month_label ?? '—' }}

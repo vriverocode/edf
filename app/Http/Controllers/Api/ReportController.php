@@ -12,12 +12,12 @@ use App\Exports\UserQuotasExport;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\CreditTransaction;
-use App\Models\Departament;
 use App\Models\Expense;
 use App\Models\Pay;
 use App\Models\Provider;
 use App\Models\Quota;
 use App\Models\Rol;
+use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaterReading;
 use App\Notifications\RealtimeNotification;
@@ -40,7 +40,7 @@ class ReportController extends Controller
 
         $perPage = (int) ($filters['per_page'] ?? 25);
 
-        $query = Booking::with(['user.rol', 'departament', 'comunArea', 'pay'])
+        $query = Booking::with(['user.rol', 'unit', 'comunArea', 'pay'])
             ->filter($filters);
 
         if (! $filters['include_cancelled'] && (int) $filters['status'] === -1) {
@@ -104,8 +104,8 @@ class ReportController extends Controller
                 ];
             });
 
-        $topRoles = (clone $active)->with('departament')->get()
-            ->countBy(fn ($b) => $b->departament?->rent_type_label ?? '—')
+        $topRoles = (clone $active)->with('unit')->get()
+            ->countBy(fn ($b) => $b->unit?->rent_type_label ?? '—')
             ->sortDesc()
             ->take(5)
             ->map(fn ($total, $name) => [
@@ -159,7 +159,7 @@ class ReportController extends Controller
 
         $userId = (int) $request->query('user_id', 0);
 
-        $departmentsQuery = Departament::with([
+        $unitsQuery = Unit::with([
             'owner:id,name',
             'peoples.user:id,name',
         ])->where('is_for_test', 0)->where(function ($q) {
@@ -168,19 +168,19 @@ class ReportController extends Controller
         });
 
         if ($userId > 0) {
-            $departmentsQuery->where(function ($q) use ($userId) {
+            $unitsQuery->where(function ($q) use ($userId) {
                 $q->where('user_id', $userId)
                     ->orWhereHas('peoples', fn ($p) => $p->where('user_id', $userId)->where('type', Rol::INQUILINO));
             });
         }
 
-        $departments = $departmentsQuery->get()->sortBy(fn ($d) => [$d->type, $d->inter_number])->values();
+        $units = $unitsQuery->get()->sortBy(fn ($d) => [$d->type, $d->inter_number])->values();
 
         $quotas = Quota::where('year', $year)
-            ->whereIn('departament_id', $departments->pluck('id'))
-            ->get(['id', 'departament_id', 'month', 'amount', 'maintenance_amount', 'water_amount', 'status', 'due_date', 'year']);
+            ->whereIn('unit_id', $units->pluck('id'))
+            ->get(['id', 'unit_id', 'month', 'amount', 'maintenance_amount', 'water_amount', 'status', 'due_date', 'year']);
 
-        $quotasByDept = $quotas->groupBy('departament_id');
+        $quotasByDept = $quotas->groupBy('unit_id');
 
         $months = [
             1 => ['label' => 'Ene', 'name' => 'Enero'],
@@ -197,9 +197,9 @@ class ReportController extends Controller
             12 => ['label' => 'Dic', 'name' => 'Diciembre'],
         ];
 
-        $creditByQuota = $this->creditAppliedByQuotaId($year, $departments->pluck('id')->all());
+        $creditByQuota = $this->creditAppliedByQuotaId($year, $units->pluck('id')->all());
 
-        $data = $departments->map(function ($dept) use ($quotasByDept, $months, $creditByQuota) {
+        $data = $units->map(function ($dept) use ($quotasByDept, $months, $creditByQuota) {
             $deptQuotas = $quotasByDept->get($dept->id, collect());
             $deptQuotasByMonth = $deptQuotas->keyBy('month');
 
@@ -233,7 +233,7 @@ class ReportController extends Controller
             }
 
             return [
-                'departament_id' => $dept->id,
+                'unit_id' => $dept->id,
                 'number' => $dept->number,
                 'inter_number' => $dept->inter_number,
                 'block' => $dept->block,
@@ -249,7 +249,7 @@ class ReportController extends Controller
         return $this->returnSuccess(200, [
             'year' => $year,
             'months' => $months,
-            'departments' => $data,
+            'units' => $data,
             'totals' => $totals,
         ]);
     }
@@ -258,7 +258,7 @@ class ReportController extends Controller
      * Saldo a favor (crédito) ya consumido por cada cuota, para descontarlo
      * del monto mostrado en el reporte de pagos mensuales.
      *
-     * CreditTransaction guarda pay_id y departament_id pero no quota_id en el
+     * CreditTransaction guarda pay_id y unit_id pero no quota_id en el
      * flujo consolidado, asi que se atribuye via las cuotas del pago.
      *
      * @param  array<int>  $deptIds
@@ -271,17 +271,17 @@ class ReportController extends Controller
         }
 
         $txns = CreditTransaction::where('type', CreditTransaction::TYPE_APPLIED)
-            ->whereIn('departament_id', $deptIds)
+            ->whereIn('unit_id', $deptIds)
             ->whereHas('pay.quotas', function ($q) use ($year) {
                 $q->where('year', $year);
             })
-            ->with('pay.quotas:id,departament_id')
+            ->with('pay.quotas:id,unit_id')
             ->get();
 
         $creditByQuota = [];
         foreach ($txns as $txn) {
             $quotaIds = $txn->pay?->quotas
-                ->where('departament_id', $txn->departament_id)
+                ->where('unit_id', $txn->unit_id)
                 ->pluck('id')
                 ->all();
 
@@ -388,11 +388,11 @@ class ReportController extends Controller
         $morosoExtra = User::where('status', 2)
             ->whereNotIn('rol_id', $roleExcluded)
             ->whereNotIn('id', $overdueUserIds)
-            ->with(['unitsWithoutTest:id,number,user_id', 'departmentsInquilino.departament:id,number'])
+            ->with(['unitsWithoutTest:id,number,user_id', 'unitTenantsInquilino.unit:id,number'])
             ->get(['id', 'name', 'email', 'phone', 'dni', 'status', 'rol_id'])
             ->map(function ($user) {
-                $departments = $user->unitsWithoutTest->pluck('number')->merge(
-                    $user->departmentsInquilino->pluck('departament.number')
+                $units = $user->unitsWithoutTest->pluck('number')->merge(
+                    $user->unitTenantsInquilino->pluck('unit.number')
                 )->filter()->unique()->values();
 
                 return [
@@ -405,7 +405,7 @@ class ReportController extends Controller
                     'role_id' => $user->rol_id,
                     'role_label' => $this->roleLabel($user->rol_id),
                     'status_label' => 'Moroso (estado usuario)',
-                    'departments' => $departments,
+                    'units' => $units,
                     'total_debt' => 0,
                     'quotas_count' => 0,
                     'quotas' => [],
@@ -431,7 +431,7 @@ class ReportController extends Controller
                     'role_id' => $first['role_id'] ?? null,
                     'role_label' => $first['role_label'] ?? null,
                     'types' => $types,
-                    'departments' => $group->pluck('departments')->flatten()->unique()->values()->all(),
+                    'units' => $group->pluck('units')->flatten()->unique()->values()->all(),
                     'total_debt' => round((float) $group->sum('total_debt'), 2),
                     'quotas_count' => $group->sum('quotas_count'),
                     'quotas' => $group->pluck('quotas')->flatten(1)->values()->all(),
@@ -444,7 +444,7 @@ class ReportController extends Controller
             $searchLower = strtolower($search);
             $all = $all->filter(function ($row) use ($searchLower) {
                 $nameMatch = str_contains(strtolower($row['name'] ?? ''), $searchLower);
-                $deptMatch = collect($row['departments'] ?? [])
+                $deptMatch = collect($row['units'] ?? [])
                     ->contains(fn ($d) => str_contains(strtolower($d), $searchLower));
                 $dniMatch = str_contains(strtolower($row['dni'] ?? ''), $searchLower);
 
@@ -492,13 +492,13 @@ class ReportController extends Controller
         foreach ($delinquentUsers as $delinquent) {
             try {
                 $overdueQuotas = Quota::pastDue()
-                    ->whereHas('departament', function ($q) use ($delinquent) {
+                    ->whereHas('unit', function ($q) use ($delinquent) {
                         $q->where(function ($q2) use ($delinquent) {
                             $q2->where('user_id', $delinquent->id)
                                 ->orWhereHas('peoples', fn ($p) => $p->where('user_id', $delinquent->id)->where('type', Rol::INQUILINO));
                         });
                     })
-                    ->with('departament')
+                    ->with('unit')
                     ->get();
 
                 // Misma regla de morosidad: 2 o mas meses distintos vencidos
@@ -584,10 +584,10 @@ class ReportController extends Controller
     private function buildOverdueDelinquentGroups(array $roleExcluded): Collection
     {
         $overdueQuotas = Quota::pastDue()
-            ->whereHas('departament.owner', function ($q) use ($roleExcluded) {
+            ->whereHas('unit.owner', function ($q) use ($roleExcluded) {
                 $q->whereNotIn('rol_id', $roleExcluded);
             })
-            ->with(['departament.owner:id,name,email,phone,dni,rol_id', 'responsiblePivot.user:id,name,email,phone,dni,rol_id'])
+            ->with(['unit.owner:id,name,email,phone,dni,rol_id', 'responsiblePivot.user:id,name,email,phone,dni,rol_id'])
             ->get();
 
         return $overdueQuotas
@@ -595,7 +595,7 @@ class ReportController extends Controller
             ->filter(fn ($quotas, $userId) => $userId && Quota::hasMorosoDebt($quotas))
             ->map(function ($quotas, $userId) {
                 $responsibleUser = $this->getResponsibleUser($quotas->first());
-                $departments = $quotas->pluck('departament.number')->unique()->values();
+                $units = $quotas->pluck('unit.number')->unique()->values();
                 $totalAmount = $quotas->sum('amount');
                 $oldestDueDate = $quotas->min('due_date');
 
@@ -604,14 +604,14 @@ class ReportController extends Controller
 
                     return [
                         'id' => $q->id,
-                        'department' => $q->departament->number,
+                        'unit' => $q->unit->number,
                         'amount' => (float) $q->amount,
                         'due_date' => $q->due_date,
                         'month' => $q->month,
                         'month_label' => $q->month_label,
-                        'tenant_pays_quota' => $q->departament->tenant_pays_quota ?? false,
+                        'tenant_pays_quota' => $q->unit->tenant_pays_quota ?? false,
                         'payment_responsible_name' => $responsible?->name ?? 'Sin asignar',
-                        'payment_responsible_role' => ($q->departament->tenant_pays_quota ?? false) ? 'Inquilino' : 'Propietario',
+                        'payment_responsible_role' => ($q->unit->tenant_pays_quota ?? false) ? 'Inquilino' : 'Propietario',
                     ];
                 })->values()->all();
 
@@ -626,7 +626,7 @@ class ReportController extends Controller
                     'role_id' => $responsibleUser?->rol_id,
                     'role_label' => $this->roleLabel($responsibleUser?->rol_id),
                     'status_label' => 'Cuotas vencidas en 2+ meses',
-                    'departments' => $departments,
+                    'units' => $units,
                     'total_debt' => round($totalAmount, 2),
                     'oldest_due_date' => $oldestDueDate,
                     'quotas_count' => $quotas->count(),
@@ -637,12 +637,12 @@ class ReportController extends Controller
 
     private function getResponsibleUserId(Quota $quota): ?int
     {
-        $tenantPays = $quota->departament->tenant_pays_quota ?? false;
+        $tenantPays = $quota->unit->tenant_pays_quota ?? false;
         if ($tenantPays && $quota->responsiblePivot?->user_id) {
             return $quota->responsiblePivot->user_id;
         }
 
-        return $quota->departament?->user_id;
+        return $quota->unit?->user_id;
     }
 
     private function roleLabel($rolId): ?string
@@ -664,7 +664,7 @@ class ReportController extends Controller
 
     private function getResponsibleUser(Quota $quota)
     {
-        $tenantPays = $quota->departament->tenant_pays_quota ?? false;
+        $tenantPays = $quota->unit->tenant_pays_quota ?? false;
         if ($tenantPays) {
             $user = $quota->responsiblePivot?->user;
             if ($user) {
@@ -672,7 +672,7 @@ class ReportController extends Controller
             }
         }
 
-        return $quota->departament?->owner;
+        return $quota->unit?->owner;
     }
 
     public function exportDelinquents(Request $request): BinaryFileResponse
@@ -697,11 +697,11 @@ class ReportController extends Controller
         $morosoExtra = User::where('status', 2)
             ->whereNotIn('rol_id', $roleExcluded)
             ->whereNotIn('id', $overdueUserIds)
-            ->with(['units:id,number,user_id', 'departmentsInquilino.departament:id,number'])
+            ->with(['units:id,number,user_id', 'unitTenantsInquilino.unit:id,number'])
             ->get(['id', 'name', 'email', 'phone', 'dni', 'status', 'rol_id'])
             ->map(function ($user) {
-                $departments = $user->units->pluck('number')->merge(
-                    $user->departmentsInquilino->pluck('departament.number')
+                $units = $user->units->pluck('number')->merge(
+                    $user->unitTenantsInquilino->pluck('unit.number')
                 )->filter()->unique()->values();
 
                 return [
@@ -714,7 +714,7 @@ class ReportController extends Controller
                     'role_id' => $user->rol_id,
                     'role_label' => $this->roleLabel($user->rol_id),
                     'status_label' => 'Moroso (estado usuario)',
-                    'departments' => $departments,
+                    'units' => $units,
                     'total_debt' => 0,
                     'quotas_count' => 0,
                     'quotas' => [],
@@ -738,7 +738,7 @@ class ReportController extends Controller
                     'role_id' => $first['role_id'] ?? null,
                     'role_label' => $first['role_label'] ?? null,
                     'types' => $types,
-                    'departments' => $group->pluck('departments')->flatten()->unique()->values()->all(),
+                    'units' => $group->pluck('units')->flatten()->unique()->values()->all(),
                     'total_debt' => round((float) $group->sum('total_debt'), 2),
                     'quotas_count' => $group->sum('quotas_count'),
                     'quotas' => $group->pluck('quotas')->flatten(1)->values()->all(),
@@ -750,7 +750,7 @@ class ReportController extends Controller
             $searchLower = strtolower($search);
             $all = $all->filter(function ($row) use ($searchLower) {
                 $nameMatch = str_contains(strtolower($row['name'] ?? ''), $searchLower);
-                $deptMatch = collect($row['departments'] ?? [])
+                $deptMatch = collect($row['units'] ?? [])
                     ->contains(fn ($d) => str_contains(strtolower($d), $searchLower));
                 $dniMatch = str_contains(strtolower($row['dni'] ?? ''), $searchLower);
 
@@ -830,7 +830,7 @@ class ReportController extends Controller
     {
         $perPage = min(max((int) $request->get('per_page', 15), 1), 100);
 
-        $query = Pay::with(['user', 'quotas.departament', 'payMethod'])
+        $query = Pay::with(['user', 'quotas.unit', 'payMethod'])
             ->where('pays.type', 1);
 
         // Filtros de fecha
@@ -843,12 +843,12 @@ class ReportController extends Controller
             $query->whereDate('pay_date', '<=', $dateTo);
         }
 
-        // Filtro por búsqueda (nombre de usuario o número de departamento)
+        // Filtro por búsqueda (nombre de usuario o número de unidad)
         if ($request->filled('search')) {
             $search = $request->get('search');
             $query->where(function ($q) use ($search) {
                 $q->whereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$search.'%'))
-                    ->orWhereHas('quotas.departament', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
+                    ->orWhereHas('quotas.unit', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
             });
         }
 
@@ -862,7 +862,7 @@ class ReportController extends Controller
         $sortDir = $request->get('sort_dir') === 'asc' ? 'asc' : 'desc';
 
         if ($sortBy === 'dept_number') {
-            $deptSub = DB::raw('(SELECT d.number FROM pay_quota pq INNER JOIN quotas q ON q.id = pq.quota_id INNER JOIN departaments d ON d.id = q.departament_id WHERE pq.pay_id = pays.id ORDER BY d.number DESC LIMIT 1)');
+            $deptSub = DB::raw('(SELECT d.number FROM pay_quota pq INNER JOIN quotas q ON q.id = pq.quota_id INNER JOIN units d ON d.id = q.unit_id WHERE pq.pay_id = pays.id ORDER BY d.number DESC LIMIT 1)');
             $query->orderBy($deptSub, $sortDir)->orderBy('pays.id', $sortDir);
         } elseif ($sortBy === 'month') {
             $monthSub = DB::raw('(SELECT MIN(q.month) FROM pay_quota pq INNER JOIN quotas q ON q.id = pq.quota_id WHERE pq.pay_id = pays.id)');
@@ -888,7 +888,7 @@ class ReportController extends Controller
             $search = $request->get('search');
             $metricsQuery->where(function ($q) use ($search) {
                 $q->whereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$search.'%'))
-                    ->orWhereHas('quotas.departament', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
+                    ->orWhereHas('quotas.unit', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
             });
         }
         if ($request->filled('status') && intval($request->status) !== -1) {
@@ -932,7 +932,7 @@ class ReportController extends Controller
         $year = (int) $request->query('year', now()->year);
         $userId = (int) $request->query('user_id', 0);
 
-        $departmentsQuery = Departament::with([
+        $unitsQuery = Unit::with([
             'availableOwner:id,name',
             'peoples.user:id,name',
         ])->where('id', '>', 7)->where(function ($q) {
@@ -941,19 +941,19 @@ class ReportController extends Controller
         });
 
         if ($userId > 0) {
-            $departmentsQuery->where(function ($q) use ($userId) {
+            $unitsQuery->where(function ($q) use ($userId) {
                 $q->where('user_id', $userId)
                     ->orWhereHas('peoples', fn ($p) => $p->where('user_id', $userId)->where('type', Rol::INQUILINO));
             });
         }
 
-        $departments = $departmentsQuery->get()->sortBy(fn ($d) => [$d->type, $d->inter_number])->values();
+        $units = $unitsQuery->get()->sortBy(fn ($d) => [$d->type, $d->inter_number])->values();
 
         $quotas = Quota::where('year', $year)
-            ->whereIn('departament_id', $departments->pluck('id'))
-            ->get(['id', 'departament_id', 'month', 'amount', 'maintenance_amount', 'water_amount', 'status', 'due_date', 'year']);
+            ->whereIn('unit_id', $units->pluck('id'))
+            ->get(['id', 'unit_id', 'month', 'amount', 'maintenance_amount', 'water_amount', 'status', 'due_date', 'year']);
 
-        $quotasByDept = $quotas->groupBy('departament_id');
+        $quotasByDept = $quotas->groupBy('unit_id');
 
         $months = [
             1 => ['label' => 'Ene', 'name' => 'Enero'],
@@ -970,9 +970,9 @@ class ReportController extends Controller
             12 => ['label' => 'Dic', 'name' => 'Diciembre'],
         ];
 
-        $creditByQuota = $this->creditAppliedByQuotaId($year, $departments->pluck('id')->all());
+        $creditByQuota = $this->creditAppliedByQuotaId($year, $units->pluck('id')->all());
 
-        $data = $departments->map(function ($dept) use ($quotasByDept, $months, $creditByQuota) {
+        $data = $units->map(function ($dept) use ($quotasByDept, $months, $creditByQuota) {
             $deptQuotas = $quotasByDept->get($dept->id, collect());
             $deptQuotasByMonth = $deptQuotas->keyBy('month');
 
@@ -1006,7 +1006,7 @@ class ReportController extends Controller
             }
 
             return [
-                'departament_id' => $dept->id,
+                'unit_id' => $dept->id,
                 'number' => $dept->number,
                 'inter_number' => $dept->inter_number,
                 'block' => $dept->block,
@@ -1059,7 +1059,7 @@ class ReportController extends Controller
      */
     private function buildUserQuotasReport(int $year, int $month, string $search): array
     {
-        $departments = Departament::with([
+        $units = Unit::with([
             'owner:id,name',
             'peoples.user:id,name',
         ])->where('is_for_test', 0)->where(function ($q) {
@@ -1067,35 +1067,35 @@ class ReportController extends Controller
                 ->orWhereHas('peoples');
         })->get(['id', 'number', 'type', 'user_id', 'participation_percentage']);
 
-        $unitIds = $departments->pluck('id')->all();
+        $unitIds = $units->pluck('id')->all();
 
         $quotasByDept = Quota::where('year', $year)
             ->where('month', $month)
-            ->whereIn('departament_id', $unitIds)
-            ->get(['id', 'departament_id', 'maintenance_amount', 'water_amount', 'extra_amount'])
-            ->groupBy('departament_id');
+            ->whereIn('unit_id', $unitIds)
+            ->get(['id', 'unit_id', 'maintenance_amount', 'water_amount', 'extra_amount'])
+            ->groupBy('unit_id');
 
         $consumptionByDept = WaterReading::where('month', $month)
             ->where('year', $year)
             ->where('is_common', false)
-            ->whereIn('departament_id', $unitIds)
-            ->get(['departament_id', 'previous_reading', 'current_reading'])
-            ->groupBy('departament_id')
+            ->whereIn('unit_id', $unitIds)
+            ->get(['unit_id', 'previous_reading', 'current_reading'])
+            ->groupBy('unit_id')
             ->map(fn ($rows) => round((float) $rows->sum('consumption'), 3));
 
         $appliedCreditByDept = CreditTransaction::where('type', CreditTransaction::TYPE_APPLIED)
-            ->whereIn('departament_id', $unitIds)
+            ->whereIn('unit_id', $unitIds)
             ->whereHas('pay.quotas', function ($q) use ($month, $year) {
                 $q->where('month', $month)->where('year', $year);
             })
-            ->get(['departament_id', 'amount'])
-            ->groupBy('departament_id')
+            ->get(['unit_id', 'amount'])
+            ->groupBy('unit_id')
             ->map(fn ($rows) => round((float) $rows->sum('amount'), 2));
 
-        $availableCreditByDept = (new CreditService)->getBalanceForDepartments($unitIds, $month, $year)['detail'];
+        $availableCreditByDept = (new CreditService)->getBalanceForUnits($unitIds, $month, $year)['detail'];
 
         $groups = [];
-        foreach ($departments as $dept) {
+        foreach ($units as $dept) {
             $owner = $dept->owner;
             if ($owner) {
                 $key = (int) $owner->id;
@@ -1130,14 +1130,14 @@ class ReportController extends Controller
             ];
             $pct = (float) ($dept->participation_percentage ?? 0);
 
-            if ($type === Departament::TYPE_ESTACIONAMIENTO) {
+            if ($type === Unit::TYPE_PARKING) {
                 $group['ests'][] = $unit;
                 $group['est_pct'] += $pct;
-            } elseif ($type === Departament::TYPE_DEPOSITO) {
+            } elseif ($type === Unit::TYPE_DEPOSIT) {
                 $group['dpos'][] = $unit;
                 $group['dpo_pct'] += $pct;
             } else {
-                // Tipos 1 (Departamento) y 4 (Lavandería) van en la columna DPT
+                // Tipos 1 (Unidad) y 4 (Lavandería) van en la columna DPT
                 $group['dpts'][] = $unit;
                 $group['dpt_pct'] += $pct;
             }

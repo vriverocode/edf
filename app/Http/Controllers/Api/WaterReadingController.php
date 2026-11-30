@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Departament;
 use App\Models\MonthlyBills;
 use App\Models\Rol;
+use App\Models\Unit;
 use App\Models\WaterReading;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -22,7 +22,7 @@ class WaterReadingController extends Controller
                 'year' => ['nullable', 'integer'],
                 'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
                 'is_common' => ['nullable', 'boolean'],
-                'departament_id' => ['nullable', 'integer', 'exists:departaments,id'],
+                'unit_id' => ['nullable', 'integer', 'exists:units,id'],
             ]);
         } catch (ValidationException $e) {
             return $this->returnFail(422, $e->validator->errors()->first());
@@ -32,22 +32,22 @@ class WaterReadingController extends Controller
         $year = (int) ($validated['year'] ?? now()->year);
         $perPage = (int) ($validated['per_page'] ?? 12);
 
-        $query = WaterReading::with(['departament.owner'])
-            ->join('departaments', 'water_readings.departament_id', '=', 'departaments.id')
+        $query = WaterReading::with(['unit.owner'])
+            ->join('units', 'water_readings.unit_id', '=', 'units.id')
             ->where('water_readings.month', $month)
             ->where('water_readings.year', $year)
             ->orderBy('water_readings.is_common', 'asc')
-            ->orderBy('departaments.type', 'asc')
-            ->orderByRaw("CAST(SUBSTRING_INDEX(departaments.number, '-', -1) AS UNSIGNED) ASC")
-            ->orderBy('departaments.number')
+            ->orderBy('units.type', 'asc')
+            ->orderByRaw("CAST(SUBSTRING_INDEX(units.number, '-', -1) AS UNSIGNED) ASC")
+            ->orderBy('units.number')
             ->select('water_readings.*');
 
         if (isset($validated['is_common'])) {
             $query->where('is_common', (bool) $validated['is_common']);
         }
 
-        if (isset($validated['departament_id'])) {
-            $query->where('departament_id', (int) $validated['departament_id']);
+        if (isset($validated['unit_id'])) {
+            $query->where('unit_id', (int) $validated['unit_id']);
         }
 
         $paginator = $query->paginate(20);
@@ -71,7 +71,7 @@ class WaterReadingController extends Controller
 
     public function show(int $id)
     {
-        $reading = WaterReading::with(['departament.owner'])->find($id);
+        $reading = WaterReading::with(['unit.owner'])->find($id);
         if (! $reading) {
             return $this->returnFail(404, 'Medición de agua no encontrada');
         }
@@ -79,9 +79,9 @@ class WaterReadingController extends Controller
         return $this->returnSuccess(200, $reading);
     }
 
-    public function getLastByDepartment(int $departmentId)
+    public function getLastByUnit(int $unitId)
     {
-        $reading = WaterReading::where('departament_id', $departmentId)
+        $reading = WaterReading::where('unit_id', $unitId)
             ->orderBy('year', 'desc')
             ->orderBy('month', 'desc')
             ->first();
@@ -93,12 +93,12 @@ class WaterReadingController extends Controller
         return $this->returnSuccess(200, $reading);
     }
 
-    public function getPreviousByDepartment(Request $request, ?int $departmentId = null)
+    public function getPreviousByUnit(Request $request, ?int $unitId = null)
     {
-        $deptId = $departmentId ?? $request->input('departament_id') ?? $request->input('department_id');
+        $deptId = $unitId ?? $request->input('unit_id');
 
         if (! $deptId) {
-            return $this->returnFail(422, 'El departamento es requerido.');
+            return $this->returnFail(422, 'La unidad es requerida.');
         }
 
         try {
@@ -113,7 +113,7 @@ class WaterReadingController extends Controller
         $month = (int) $validated['month'];
         $year = (int) ($validated['year'] ?? now()->year);
 
-        $reading = WaterReading::where('departament_id', $deptId)
+        $reading = WaterReading::where('unit_id', $deptId)
             ->where('is_common', false)
             ->where(function ($query) use ($month, $year) {
                 $query->where('year', '<', $year)
@@ -127,7 +127,7 @@ class WaterReadingController extends Controller
             ->first();
 
         if (! $reading) {
-            $reading = WaterReading::where('departament_id', $deptId)
+            $reading = WaterReading::where('unit_id', $deptId)
                 ->where('is_common', false)
                 ->where('is_initial', true)
                 ->first();
@@ -171,15 +171,15 @@ class WaterReadingController extends Controller
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
 
-        $readings = WaterReading::with('departament')
+        $readings = WaterReading::with('unit')
             ->where('month', $month)
             ->where('year', $year)
             ->orderBy('is_common', 'asc')
-            ->orderBy('departament_id', 'asc')
+            ->orderBy('unit_id', 'asc')
             ->get()
             ->map(function ($reading) {
                 return [
-                    'department_name' => $reading->is_common ? 'Área Común' : ($reading->departament->number ?? 'Sin departamento'),
+                    'unit_name' => $reading->is_common ? 'Área Común' : ($reading->unit->number ?? 'Sin unidad'),
                     'previous_reading' => (float) $reading->previous_reading,
                     'current_reading' => (float) $reading->current_reading,
                     'consumption' => $reading->consumption,
@@ -195,7 +195,7 @@ class WaterReadingController extends Controller
         ]);
     }
 
-    public function departmentsWithoutReading(Request $request)
+    public function unitsWithoutReading(Request $request)
     {
         try {
             $validated = $request->validate([
@@ -209,9 +209,9 @@ class WaterReadingController extends Controller
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
 
-        $departments = Departament::with('owner')
+        $units = Unit::with('owner')
             ->where('is_for_test', 0)
-            ->whereIn('type', [Departament::TYPE_LAV, Departament::TYPE_DEPARTAMENTO])
+            ->whereIn('type', [Unit::TYPE_LAUNDRY, Unit::TYPE_APARTMENT])
             ->whereDoesntHave('waterReadings', function ($query) use ($month, $year) {
                 $query->where('month', $month)
                     ->where('year', $year);
@@ -221,7 +221,7 @@ class WaterReadingController extends Controller
             ->orderBy('number')
             ->get();
 
-        return $this->returnSuccess(200, $departments);
+        return $this->returnSuccess(200, $units);
     }
 
     public function store(Request $request)
@@ -261,7 +261,7 @@ class WaterReadingController extends Controller
             ];
 
             if ($isCommon) {
-                $rules['departament_id'] = ['nullable'];
+                $rules['unit_id'] = ['nullable'];
                 $rules['is_common'][] = Rule::unique('water_readings', 'is_common')->where(function ($query) use ($request) {
                     return $query
                         ->where('month', $request->input('month'))
@@ -269,16 +269,16 @@ class WaterReadingController extends Controller
                 });
                 $messages['is_common.unique'] = 'Ya existe una medición de las areas comunes en el mes y año seleccionados.';
             } else {
-                $rules['departament_id'] = ['required', 'integer', 'exists:departaments,id',
-                    Rule::unique('water_readings', 'departament_id')->where(function ($query) use ($request) {
+                $rules['unit_id'] = ['required', 'integer', 'exists:units,id',
+                    Rule::unique('water_readings', 'unit_id')->where(function ($query) use ($request) {
                         return $query
                             ->where('month', $request->input('month'))
                             ->where('year', $request->input('year'));
                     }),
                 ];
-                $messages['departament_id.required'] = 'El departamento es requerido.';
-                $messages['departament_id.exists'] = 'El departamento no existe.';
-                $messages['departament_id.unique'] = 'Ya existe una medición para ese departamento en el mes y año seleccionados.';
+                $messages['unit_id.required'] = 'La unidad es requerido.';
+                $messages['unit_id.exists'] = 'La unidad no existe.';
+                $messages['unit_id.unique'] = 'Ya existe una medición para ese unidad en el mes y año seleccionados.';
             }
 
             $validated = $request->validate($rules, $messages);
@@ -290,7 +290,7 @@ class WaterReadingController extends Controller
 
         $photoUrl = $this->storePhoto($request);
         $payload = [
-            'departament_id' => $validated['departament_id'] ?? null,
+            'unit_id' => $validated['unit_id'] ?? null,
             'month' => $validated['month'],
             'year' => $validated['year'],
             'previous_reading' => $previousReading,
@@ -308,7 +308,7 @@ class WaterReadingController extends Controller
 
         $reading = WaterReading::create($payload);
 
-        return $this->returnSuccess(200, $reading->load(['departament.owner']));
+        return $this->returnSuccess(200, $reading->load(['unit.owner']));
     }
 
     public function update(Request $request, int $id)
@@ -350,7 +350,7 @@ class WaterReadingController extends Controller
             ];
 
             if ($isCommon) {
-                $rules['departament_id'] = ['nullable'];
+                $rules['unit_id'] = ['nullable'];
                 $rules['is_common'][] = Rule::unique('water_readings', 'is_common')->where(function ($query) use ($request) {
                     return $query
                         ->where('month', $request->input('month'))
@@ -358,16 +358,16 @@ class WaterReadingController extends Controller
                 })->ignore($reading->id);
                 $messages['is_common.unique'] = 'Ya existe una medición de las areas comunes en el mes y año seleccionados.';
             } else {
-                $rules['departament_id'] = ['required', 'integer', 'exists:departaments,id',
-                    Rule::unique('water_readings', 'departament_id')->where(function ($query) use ($request) {
+                $rules['unit_id'] = ['required', 'integer', 'exists:units,id',
+                    Rule::unique('water_readings', 'unit_id')->where(function ($query) use ($request) {
                         return $query
                             ->where('month', $request->input('month'))
                             ->where('year', $request->input('year'));
                     })->ignore($reading->id),
                 ];
-                $messages['departament_id.required'] = 'El departamento es requerido.';
-                $messages['departament_id.exists'] = 'El departamento no existe.';
-                $messages['departament_id.unique'] = 'Ya existe una medición para ese departamento en el mes y año seleccionados.';
+                $messages['unit_id.required'] = 'La unidad es requerido.';
+                $messages['unit_id.exists'] = 'La unidad no existe.';
+                $messages['unit_id.unique'] = 'Ya existe una medición para ese unidad en el mes y año seleccionados.';
             }
 
             $validated = $request->validate($rules, $messages);
@@ -376,7 +376,7 @@ class WaterReadingController extends Controller
         }
 
         $payload = [
-            'departament_id' => $validated['departament_id'] ?? null,
+            'unit_id' => $validated['unit_id'] ?? null,
             'month' => $validated['month'],
             'year' => $validated['year'],
             'previous_reading' => $validated['previous_reading'],
@@ -394,7 +394,7 @@ class WaterReadingController extends Controller
 
         $reading->update($payload);
 
-        return $this->returnSuccess(200, $reading->load(['departament.owner']));
+        return $this->returnSuccess(200, $reading->load(['unit.owner']));
     }
 
     public function destroy(int $id)

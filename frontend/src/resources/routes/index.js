@@ -5,6 +5,7 @@ import authLayout from '@/layouts/authLayout.vue'
 import panelLayout from '@/layouts/panelLayout.vue'
 
 import auth from './middlewares/auth'
+import community from './middlewares/community'
 import guest from './middlewares/guest'
 import role from './middlewares/role'
 import PanelLayoutForLegals from '../layouts/panelLayoutForLegals.vue'
@@ -34,22 +35,6 @@ const routes = [
         },
       },
       {
-        path: '/register/comunidad',
-        component: () => import('@/view/auth/joinCommunity.vue'),
-        meta: {
-          title: 'Únete a tu comunidad',
-          authShell: true,
-          authTabs: false,
-        },
-        beforeEnter: (_to, _from, next) => {
-          if (sessionStorage.getItem('registration_token')) {
-            next()
-          } else {
-            next('/register')
-          }
-        },
-      },
-      {
         path: '/activar-cuenta',
         component: () => import('@/view/auth/activateAccount.vue'),
         meta: {
@@ -63,6 +48,25 @@ const routes = [
         component: () => import('@/view/auth/resetPassword.vue'),
         meta: {
           title: 'Restablecer contraseña',
+          depth: -1,
+        },
+      },
+    ],
+  },
+  // Unirse a la comunidad requiere sesión iniciada: es el paso obligatorio
+  // para los usuarios registrados que todavía no tienen comunidad.
+  {
+    path: '/',
+    component: authLayout,
+    children: [
+      {
+        path: '/register/comunidad',
+        component: () => import('@/view/auth/joinCommunity.vue'),
+        beforeEnter: auth,
+        meta: {
+          title: 'Únete a tu comunidad',
+          authShell: true,
+          authTabs: false,
           depth: -1,
         },
       },
@@ -319,8 +323,8 @@ const routes = [
       },
       {
         path: '/admin/department/list',
-        component: () => import('@/view/admin/Department/departmentList.vue'),
-        name: 'departmentList',
+        component: () => import('@/view/admin/Unit/unitList.vue'),
+        name: 'unitList',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
@@ -388,12 +392,12 @@ const routes = [
       },
       {
         path: '/admin/department/form/add',
-        component: () => import('@/view/admin/Department/createUnit.vue'),
-        name: 'departmentAdd',
+        component: () => import('@/view/admin/Unit/createUnit.vue'),
+        name: 'unitAdd',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
-          pagTitle: 'Agregar departamento',
+          pagTitle: 'Agregar unidad',
           depth: 3,
         },
       },
@@ -726,8 +730,8 @@ const routes = [
       },
       {
         path: '/admin/apartments/edit/:id',
-        component: () => import('@/view/admin/Department/updateDepartment.vue'),
-        name: 'updateDepartment',
+        component: () => import('@/view/admin/Unit/updateUnit.vue'),
+        name: 'updateUnit',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
@@ -738,8 +742,8 @@ const routes = [
       },
       {
         path: '/admin/department/owner-info/:id',
-        component: () => import('@/view/admin/Department/ownerDepartmentInfo.vue'),
-        name: 'ownerDepartmentInfo',
+        component: () => import('@/view/admin/Unit/ownerUnitInfo.vue'),
+        name: 'ownerUnitInfo',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
@@ -810,20 +814,20 @@ const routes = [
       },
       {
         path: '/admin/department-charges',
-        component: () => import('@/view/admin/DepartmentCharges/departmentChargeList.vue'),
-        name: 'departmentChargesList',
+        component: () => import('@/view/admin/UnitCharges/unitChargeList.vue'),
+        name: 'unitChargesList',
         beforeEnter: [auth, role],
         meta: {
           title: 'PACIFIK',
-          pagTitle: 'Cargos extras por departamento',
+          pagTitle: 'Cargos extras por unidad',
           roles: ['admin'],
           depth: 3,
         },
       },
       {
         path: '/admin/department-charges/create',
-        component: () => import('@/view/admin/DepartmentCharges/departmentChargeForm.vue'),
-        name: 'departmentChargeCreate',
+        component: () => import('@/view/admin/UnitCharges/unitChargeForm.vue'),
+        name: 'unitChargeCreate',
         beforeEnter: [auth, role],
         meta: {
           title: 'PACIFIK',
@@ -834,8 +838,8 @@ const routes = [
       },
       {
         path: '/admin/department-charges/:id/edit',
-        component: () => import('@/view/admin/DepartmentCharges/departmentChargeForm.vue'),
-        name: 'departmentChargeEdit',
+        component: () => import('@/view/admin/UnitCharges/unitChargeForm.vue'),
+        name: 'unitChargeEdit',
         beforeEnter: [auth, role],
         meta: {
           title: 'PACIFIK',
@@ -1297,23 +1301,23 @@ const routes = [
       },
       {
         path: '/client/department/options',
-        component: () => import('@/view/client/Apartments/optionList.vue'),
-        name: 'apartmentOption',
+        component: () => import('@/view/client/Units/optionList.vue'),
+        name: 'unitOption',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
-          pagTitle: 'Gestion de departamento',
+          pagTitle: 'Gestion de unidad',
           depth: 2,
         },
       },
       {
         path: '/client/department/my-unit',
-        component: () => import('@/view/client/Apartments/myUnit.vue'),
-        name: 'apartmentClient',
+        component: () => import('@/view/client/Units/myUnit.vue'),
+        name: 'unitClient',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
-          pagTitle: 'Mi departamento',
+          pagTitle: 'Mi unidad',
           depth: 3,
         },
       },
@@ -1660,20 +1664,20 @@ const routes = [
       },
       {
         path: '/security/departments/list',
-        component: () => import('@/view/security/Departments/departmentsSecurityList.vue'),
-        name: 'departmentsSecurityList',
+        component: () => import('@/view/security/Units/unitsSecurityList.vue'),
+        name: 'unitsSecurityList',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
-          pagTitle: 'Departamentos',
+          pagTitle: 'Unidades',
           roles: ['trabajador'],
           depth: 2,
         },
       },
       {
         path: '/security/department/:id/residents',
-        component: () => import('@/view/security/Departments/departmentResidents.vue'),
-        name: 'departmentResidents',
+        component: () => import('@/view/security/Units/unitResidents.vue'),
+        name: 'unitResidents',
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
@@ -1809,5 +1813,9 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
 })
+
+// Política global: un usuario registrado sin comunidad solo puede navegar a
+// inicio, perfil y unirse a la comunidad.
+router.beforeEach(community)
 
 export default router

@@ -10,7 +10,7 @@ class AirbnbRent extends Model
 
     protected $table = 'airbnb_rents';
 
-    protected $fillable = ['departament_id', 'assing_to', 'name_to',
+    protected $fillable = ['unit_id', 'assing_to', 'name_to',
         'created_by', 'quantity',	'init_day',	'end_date',	'status', 'created_at', 'updated_at'];
 
     public $appends = ['status_label', 'status_color'];
@@ -44,9 +44,9 @@ class AirbnbRent extends Model
         return $this->hasMany(Visit::class, 'airbnb_rent_id');
     }
 
-    public function departament()
+    public function unit()
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function user()

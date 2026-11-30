@@ -10,7 +10,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  apartment: {
+  unit: {
     type: Object,
     default: null
   }
@@ -61,10 +61,10 @@ const resetForm = () => {
 }
 
 watch(() => formData.value.is_initial, async (isInitial) => {
-  if (!isInitial && props.apartment?.id) {
+  if (!isInitial && props.unit?.id) {
     lastReadingLoading.value = true
     try {
-      const { data } = await waterReadingsStore.getLastWaterReadingByDepartment(props.apartment.id)
+      const { data } = await waterReadingsStore.getLastWaterReadingByUnit(props.unit.id)
       formData.value.previous_reading = data?.current_reading?.toString() || '0'
     } catch (e) {
       console.error(e)
@@ -135,7 +135,7 @@ const submit = () => {
   loading.value = true
   console.error(formData.value.month)
   const payload = new FormData()
-  payload.append('departament_id', String(props.apartment?.id || ''))
+  payload.append('unit_id', String(props.unit?.id || ''))
   payload.append('month', String(formData.value.month?.value || ''))
   payload.append('year', String(Number(formData.value.year)))
   payload.append('previous_reading', String(parseMaskedDecimal(formData.value.previous_reading, 3)))
@@ -168,10 +168,10 @@ watch(
     dialogVisible.value = open
     if (open) {
       resetForm()
-      if (props.apartment?.id) {
+      if (props.unit?.id) {
         lastReadingLoading.value = true
         try {
-          const { data } = await waterReadingsStore.getLastWaterReadingByDepartment(props.apartment.id)
+          const { data } = await waterReadingsStore.getLastWaterReadingByUnit(props.unit.id)
           formData.value.previous_reading = data?.current_reading?.toString() || '0'
         } catch (e) {
           console.error(e)
@@ -195,8 +195,8 @@ watch(dialogVisible, (open) => {
   <q-dialog v-model="dialogVisible" @hide="close" persistent>
     <q-card style="min-width: min(420px, 92vw);" class="q-pa-md">
       <div class="text-h6 q-mb-sm">Registrar medición de agua</div>
-      <div class="text-caption text-grey-7 q-mb-md" v-if="apartment">
-        Unidad #{{ apartment.number }}
+      <div class="text-caption text-grey-7 q-mb-md" v-if="unit">
+        Unidad #{{ unit.number }}
       </div>
 
       <div class="text-subtitle2 text-black">Mes</div>

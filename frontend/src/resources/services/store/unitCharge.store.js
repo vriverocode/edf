@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
 import ApiService from '@/services/axios'
 
-export const useDepartmentChargeStore = defineStore('DepartmentCharge', {
+export const useUnitChargeStore = defineStore('UnitCharge', {
   actions: {
-    async getDepartmentCharges(filters) {
+    async getUnitCharges(filters) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -12,7 +12,7 @@ export const useDepartmentChargeStore = defineStore('DepartmentCharge', {
         const params = new URLSearchParams()
         if (filters?.page) params.set('page', String(filters.page))
         if (filters?.per_page) params.set('per_page', String(filters.per_page))
-        if (filters?.departament_id) params.set('departament_id', String(filters.departament_id))
+        if (filters?.unit_id) params.set('unit_id', String(filters.unit_id))
         if (filters?.status) params.set('status', String(filters.status))
         if (filters?.search) params.set('search', filters.search)
         const query = params.toString()
@@ -28,7 +28,7 @@ export const useDepartmentChargeStore = defineStore('DepartmentCharge', {
       })
     },
 
-    async getDepartmentCharge(id) {
+    async getUnitCharge(id) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -64,7 +64,7 @@ export const useDepartmentChargeStore = defineStore('DepartmentCharge', {
       })
     },
 
-    async createDepartmentCharge(payload) {
+    async createUnitCharge(payload) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -82,7 +82,7 @@ export const useDepartmentChargeStore = defineStore('DepartmentCharge', {
       })
     },
 
-    async updateDepartmentCharge(id, payload) {
+    async updateUnitCharge(id, payload) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -100,7 +100,7 @@ export const useDepartmentChargeStore = defineStore('DepartmentCharge', {
       })
     },
 
-    async deleteDepartmentCharge(id) {
+    async deleteUnitCharge(id) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''

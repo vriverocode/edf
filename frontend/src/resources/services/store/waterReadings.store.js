@@ -3,11 +3,11 @@ import ApiService from '@/services/axios'
 
 export const useWaterReadingsStore = defineStore('WaterReadings', {
   actions: {
-    async getNextPendingDepartment(month, year, currentDepartmentId) {
+    async getNextPendingUnit(month, year, currentUnitId) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
-        ApiService.get(`/api/water-readings/next-pending?month=${month}&year=${year}&after=${currentDepartmentId}`)
+        ApiService.get(`/api/water-readings/next-pending?month=${month}&year=${year}&after=${currentUnitId}`)
           .then(({ data }) => {
             if (data.code != 200) throw data
             resolve(data)
@@ -109,13 +109,13 @@ export const useWaterReadingsStore = defineStore('WaterReadings', {
       })
     },
 
-    async getLastWaterReadingByDepartment(departmentId) {
+    async getLastWaterReadingByUnit(unitId) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
         }
         ApiService.setHeader()
-        ApiService.get('/api/water-readings/last-by-department/' + departmentId)
+        ApiService.get('/api/water-readings/last-by-department/' + unitId)
           .then(({ data }) => {
             if (data.code != 200) throw data
             resolve(data)
@@ -127,14 +127,14 @@ export const useWaterReadingsStore = defineStore('WaterReadings', {
       })
     },
 
-    async getPreviousWaterReadingByDepartment(departmentId, month, year) {
+    async getPreviousWaterReadingByUnit(unitId, month, year) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
         }
         ApiService.setHeader()
         const params = new URLSearchParams()
-        params.set('departament_id', String(departmentId))
+        params.set('unit_id', String(unitId))
         params.set('month', String(month))
         if (year) params.set('year', String(year))
         ApiService.get('/api/water-readings/previous-by-department?' + params.toString())
@@ -170,7 +170,7 @@ export const useWaterReadingsStore = defineStore('WaterReadings', {
       })
     },
 
-    async getDepartmentsWithoutReading(month, year) {
+    async getUnitsWithoutReading(month, year) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -186,7 +186,7 @@ export const useWaterReadingsStore = defineStore('WaterReadings', {
           })
           .catch(({ response }) => {
             console.error(response)
-            reject(response?.data?.error || 'Error al obtener departamentos sin lectura')
+            reject(response?.data?.error || 'Error al obtener unidades sin lectura')
           })
       })
     },
@@ -199,7 +199,7 @@ export const useWaterReadingsStore = defineStore('WaterReadings', {
         if (filter.per_page) params.set('per_page', String(filter.per_page))
         if (filter.month) params.set('month', String(filter.month))
         if (filter.year) params.set('year', String(filter.year))
-        if (filter.departament_id) params.set('departament_id', String(filter.departament_id))
+        if (filter.unit_id) params.set('unit_id', String(filter.unit_id))
         return params.toString()
       } catch (e) {
         return ''

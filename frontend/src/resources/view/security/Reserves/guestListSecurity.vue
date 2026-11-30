@@ -114,7 +114,7 @@ onMounted(() => {
             </div>
             <div class="text-body2 text-grey-8" v-if="booking.user">
               Residente: {{ booking.user.name }} {{ booking.user.lastname }}
-              <template v-if="booking.departament?.number"> · Apt. {{ booking.departament.number }}</template>
+              <template v-if="booking.unit?.number"> · Apt. {{ booking.unit.number }}</template>
             </div>
             <div class="q-mt-sm flex justify-end w-full">
               <q-badge color="primary" class="q-pa-sm text-subtitle2">

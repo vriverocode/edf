@@ -1,9 +1,9 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const route = useRoute()
 const router = useRouter()
 const ready = ref(false)
@@ -11,7 +11,7 @@ const residents = ref([])
 
 const getResidents = () => {
     ready.value = false;
-    apartmentStore.getDepartmentResidents(route.params.id)
+    unitStore.getUnitResidents(route.params.id)
         .then((response) => {
             residents.value = response.data;
             ready.value = true;
@@ -34,7 +34,7 @@ onMounted(() => { getResidents() })
 <template>
   <div class="h-full" style="overflow: auto;">
     <div class="px-4 md:px-28 mt-4 flex flex-center">
-        <div class="text-h6 font-bold ml-2">Residentes del Departamento</div>
+        <div class="text-h6 font-bold ml-2">Residentes del Unidad</div>
     </div>
 
     <div class="mt-4 md:mt-6 px-4  md:px-28 pb-5" style="overflow: auto;" v-if="ready">

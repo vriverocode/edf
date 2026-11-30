@@ -13,7 +13,7 @@ class Multa extends Model
 
     protected $fillable = [
         'rule_id',
-        'departament_id',
+        'unit_id',
         'type',
         'description',
         'incident_date',
@@ -43,15 +43,15 @@ class Multa extends Model
         return $this->belongsTo(Rule::class);
     }
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class, 'departament_id', 'id');
+        return $this->belongsTo(Unit::class, 'unit_id', 'id');
     }
 
     // Alias mantenido por compatibilidad histórica
     public function user(): BelongsTo
     {
-        return $this->departament();
+        return $this->unit();
     }
 
     public function quotas(): BelongsToMany

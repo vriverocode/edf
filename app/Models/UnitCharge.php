@@ -7,12 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class DepartmentCharge extends Model
+class UnitCharge extends Model
 {
     use SoftDeletes;
 
     protected $fillable = [
-        'departament_id',
+        'unit_id',
         'expense_id',
         'description',
         'total_amount',
@@ -35,9 +35,9 @@ class DepartmentCharge extends Model
 
     public $appends = ['status_label', 'status_color', 'remaining_installments'];
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function expense(): BelongsTo

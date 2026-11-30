@@ -93,7 +93,7 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
                 ->getNumberFormat()->setFormatCode('#,##0.00');
         }
 
-        // --- Department column width ---
+        // --- Unit column width ---
         $sheet->getColumnDimension('A')->setAutoSize(true);
         $sheet->getColumnDimension('B')->setAutoSize(true);
     }
@@ -115,15 +115,15 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
             return;
         }
 
-        // 2. Group by department number
-        $byDepartment = collect($allQuotas)->groupBy('department');
+        // 2. Group by unit number
+        $byUnit = collect($allQuotas)->groupBy('unit');
 
         // 3. Determine current year from data
         $currentYear = now()->year;
         $previousYear = $currentYear - 1;
 
-        // 4. Process each department
-        $deptRows = $byDepartment->map(function ($quotas, $deptNumber) use ($currentYear) {
+        // 4. Process each unit
+        $deptRows = $byUnit->map(function ($quotas, $deptNumber) use ($currentYear) {
             $responsible = $quotas->first()['payment_responsible_name'] ?? '—';
 
             // Group amounts by (year, month)
@@ -138,13 +138,13 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
             }
 
             return [
-                'department' => $deptNumber,
+                'unit' => $deptNumber,
                 'responsible' => $responsible,
                 'amounts' => $amountsByPeriod,
             ];
         });
 
-        // 5. Collect all (year, month) keys across all departments
+        // 5. Collect all (year, month) keys across all units
         $allKeys = $deptRows->pluck('amounts')
             ->flatMap(fn ($a) => array_keys($a))
             ->unique()
@@ -163,7 +163,7 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
         // 7. Build column structure
         $columns = []; // [{type, key, label}]
 
-        $columns[] = ['type' => 'dept', 'key' => 'department', 'label' => 'DEPARTAMENTO'];
+        $columns[] = ['type' => 'dept', 'key' => 'unit', 'label' => 'UNIDAD'];
         $columns[] = ['type' => 'name', 'key' => 'responsible', 'label' => 'PROPIETARIO'];
 
         // Previous year aggregated (one column per year if multiple)
@@ -193,9 +193,9 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
 
         $this->totalCols = count($columns);
 
-        // 8. Sort departments: numeric first (by number), then alpha
+        // 8. Sort units: numeric first (by number), then alpha
         $deptRows = $deptRows->sortBy(function ($d) {
-            return self::sortDeptKey($d['department']);
+            return self::sortDeptKey($d['unit']);
         })->values();
 
         // 9. Build header labels
@@ -209,7 +209,7 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
             foreach ($columns as $col) {
                 switch ($col['type']) {
                     case 'dept':
-                        $row[] = $dept['department'];
+                        $row[] = $dept['unit'];
                         break;
                     case 'name':
                         $row[] = $dept['responsible'];
@@ -286,7 +286,7 @@ class DelinquentsExport implements FromCollection, ShouldAutoSize
             ['REPORTE DE MOROSIDAD'],
             ['MANTENIMIENTO SALDO NETO PENDIENTE'],
             [null, null, null],
-            ['DEPARTAMENTO', 'PROPIETARIO', 'TOTAL NETO'],
+            ['UNIDAD', 'PROPIETARIO', 'TOTAL NETO'],
             ['TOTAL GENERAL', '', 0],
         ];
         $this->dataStartRow = 5;

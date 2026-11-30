@@ -107,7 +107,7 @@ const optionsFilterRol = [
   { name: 'Propietarios parciales', value: 7 },
 ]
 
-const showDepartment = (user) => {
+const showUnit = (user) => {
   return user.rol_id == 2 || user.rol_id == 3 || user.rol_id == 4 || user.rol_id == 5 || user.rol_id == 7
 }
 
@@ -162,7 +162,7 @@ onMounted(() => {
               <div class="text-subtitle1 text-bold text-black" style="line-height:1.7;">
                 {{ user.name }}
               </div>
-              <div class="flex items-center wrap" v-if="showDepartment(user)">
+              <div class="flex items-center wrap" v-if="showUnit(user)">
                 <div class="text-body2 text-grey-6 text-uppercase">
                   #{{ formatUnits(user) }}
                 </div>

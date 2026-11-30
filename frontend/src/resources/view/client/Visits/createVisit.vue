@@ -2,19 +2,19 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { useVisitStore } from '@//services/store/visits.store'
 import moment from 'moment'
 
 const router = useRouter()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const visitStore = useVisitStore();
 const loading = ref(false)
-const hasNoApartments = ref(false)
-const apartmentsOptions = ref([
-  { id: 0, number: 'Selecciona un departamento', label: 'Selecciona un departamento', area: null },
+const hasNoUnits = ref(false)
+const unitsOptions = ref([
+  { id: 0, number: 'Selecciona una unidad', label: 'Selecciona una unidad', area: null },
 ])
-const filteredApartments = ref([])
+const filteredUnits = ref([])
 
 const typeOptions = ref([
   { id: '', title: 'Selecciona el motivo de la visita' },
@@ -26,10 +26,10 @@ const typeOptions = ref([
 ])
 
 const formData = ref({
-  apartment: {
+  unit: {
     id: 0,
-    number: 'Selecciona un departamento',
-    label: 'Selecciona un departamento',
+    number: 'Selecciona una unidad',
+    label: 'Selecciona una unidad',
   },
   fullname: '',
   dni: '',
@@ -47,51 +47,51 @@ const showNotify = (type, text) => {
   })
 }
 
-const getApartmentsByUser = () => {
-  apartmentStore
-    .getApartmentByUser()
+const getUnitsByUser = () => {
+  unitStore
+    .getUnitByUser()
     .then((response) => {
-      const allApartments = response.data || []
-      const apartments = allApartments.filter(apt => apt.type == 1)
-      hasNoApartments.value = apartments.length === 0
+      const allUnits = response.data || []
+      const units = allUnits.filter(apt => apt.type == 1)
+      hasNoUnits.value = units.length === 0
 
-      if (apartments.length === 0) {
-        apartmentsOptions.value = []
-        filteredApartments.value = []
+      if (units.length === 0) {
+        unitsOptions.value = []
+        filteredUnits.value = []
         return
       }
 
-      apartmentsOptions.value = [
-        { id: 0, number: 'Selecciona un departamento', label: 'Selecciona un departamento', area: null },
-        ...apartments.map((apt) => ({
+      unitsOptions.value = [
+        { id: 0, number: 'Selecciona una unidad', label: 'Selecciona una unidad', area: null },
+        ...units.map((apt) => ({
           ...apt,
           label: Object.prototype.hasOwnProperty.call(apt, 'responsable')
             ? `#${apt.number}${apt.responsable ? ` — ${apt.responsable}` : ''}`
             : `#${apt.number}`,
         })),
       ]
-      filteredApartments.value = apartmentsOptions.value
+      filteredUnits.value = unitsOptions.value
 
-      if (apartments.length === 1) {
-        formData.value.apartment = apartmentsOptions.value[1]
+      if (units.length === 1) {
+        formData.value.unit = unitsOptions.value[1]
       }
     })
     .catch(() => {
-      hasNoApartments.value = true
-      apartmentsOptions.value = []
-      filteredApartments.value = []
+      hasNoUnits.value = true
+      unitsOptions.value = []
+      filteredUnits.value = []
     })
 }
 
-const filterApartments = (val, update) => {
+const filterUnits = (val, update) => {
   update(() => {
     const needle = (val || '').trim().toLowerCase()
     if (!needle) {
-      filteredApartments.value = apartmentsOptions.value
+      filteredUnits.value = unitsOptions.value
       return
     }
 
-    filteredApartments.value = apartmentsOptions.value.filter((opt) => {
+    filteredUnits.value = unitsOptions.value.filter((opt) => {
       if (opt.id === 0) return false
       const number = String(opt.number ?? '').toLowerCase()
       const responsable = String(opt.responsable ?? '').toLowerCase()
@@ -102,15 +102,15 @@ const filterApartments = (val, update) => {
 }
 
 const handleSubmit = () => {
-  const apartmentId = formData.value.apartment?.id
-  if (!validateData(apartmentId)) {
+  const unitId = formData.value.unit?.id
+  if (!validateData(unitId)) {
     return
   }
 
   loading.value = true
 
   const payload = {
-    departament_id: apartmentId,
+    unit_id: unitId,
     fullname: formData.value.fullname,
     dni: formData.value.dni,
     type: formData.value.type,
@@ -138,9 +138,9 @@ const handleSubmit = () => {
 
 }
 
-const validateData = (apartmentId) => {
-  if (!apartmentId || apartmentId === 0) {
-    showNotify('negative', 'Selecciona un departamento')
+const validateData = (unitId) => {
+  if (!unitId || unitId === 0) {
+    showNotify('negative', 'Selecciona una unidad')
     return false
   }
   if (!formData.value.fullname) {
@@ -188,7 +188,7 @@ const myLocale = {
 }
 
 onMounted(() => {
-  getApartmentsByUser()
+  getUnitsByUser()
 })
 </script>
 
@@ -202,11 +202,11 @@ onMounted(() => {
       <div class="row w-full">
         <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12">
           <div class="text-subtitle2 text-bold text-black pt-2">
-            Departamento
+            Unidad
           </div>
-          <q-select v-if="!hasNoApartments" borderless dense class="form__inputsCR mt-2" v-model="formData.apartment"
-            option-value="id" option-label="label" :options="filteredApartments" use-input fill-input hide-selected
-            input-debounce="0" @filter="filterApartments" behavior="menu">
+          <q-select v-if="!hasNoUnits" borderless dense class="form__inputsCR mt-2" v-model="formData.unit"
+            option-value="id" option-label="label" :options="filteredUnits" use-input fill-input hide-selected
+            input-debounce="0" @filter="filterUnits" behavior="menu">
             <template v-slot:option="scope">
               <q-item v-bind="scope.itemProps">
                 <div class="w-full">
@@ -219,7 +219,7 @@ onMounted(() => {
                       {{ scope.opt.responsable || 'Sin responsable' }}
                     </div>
                     <div v-else-if="scope.opt.id != 0" class="text-positive text-subtitle2 pl-2">
-                      Tu departamento
+                      Tu unidad
                     </div>
                   </div>
                   <div class="text-caption text-grey-6" v-if="scope.opt.id != 0 && scope.opt.area">
@@ -233,7 +233,7 @@ onMounted(() => {
             <template v-slot:avatar>
               <q-icon name="eva-home-outline" color="warning" />
             </template>
-            No tienes departamentos asignados. Contacta al administrador.
+            No tienes unidades asignados. Contacta al administrador.
           </q-banner>
         </div>
 
@@ -320,7 +320,7 @@ onMounted(() => {
             Volver
           </q-btn>
           <q-btn color="primary" style="border-radius: 0.5rem" type="submit" :loading="loading"
-            :disable="hasNoApartments">
+            :disable="hasNoUnits">
             <div class="px-10 py-1">
               Registrar visita
             </div>

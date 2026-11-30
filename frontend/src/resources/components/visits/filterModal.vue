@@ -7,7 +7,7 @@ const props = defineProps({
   dialog: Boolean,
   currentFilters: {
     type: Object,
-    default: () => ({ search: '', status: [], departament_id: '', date_from: '', date_to: '' }),
+    default: () => ({ search: '', status: [], unit_id: '', date_from: '', date_to: '' }),
   },
   title: {
     type: String,
@@ -21,7 +21,7 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  apartmentOptions: {
+  unitOptions: {
     type: Array,
     default: () => [],
   },
@@ -31,7 +31,7 @@ const dialog = ref(props.dialog)
 const filters = ref({
   search: '',
   status: [],
-  departament_id: '',
+  unit_id: '',
   date_from: '',
   date_to: '',
 })
@@ -40,7 +40,7 @@ const syncFilters = () => {
   filters.value = {
     search: props.currentFilters?.search || '',
     status: props.currentFilters?.status || [],
-    departament_id: props.currentFilters?.departament_id || '',
+    unit_id: props.currentFilters?.unit_id || '',
     date_from: props.currentFilters?.date_from || '',
     date_to: props.currentFilters?.date_to || '',
   }
@@ -51,7 +51,7 @@ const hideModal = () => {
 }
 
 const resetFilters = () => {
-  filters.value = { search: '', status: [], departament_id: '', date_from: '', date_to: '' }
+  filters.value = { search: '', status: [], unit_id: '', date_from: '', date_to: '' }
 }
 
 const updateList = () => {
@@ -98,12 +98,12 @@ watch(
           </div>
           <div class="row py-4 px-5" style="border-top: 1px solid lightgray;">
             <div class="mb-3 text-lg font-medium text-primary col-12">
-              Departamento
+              Unidad
             </div>
             <div class="col-12 pb-2">
-              <q-select class="form__inputsFilterBookings" v-model="filters.departament_id" :options="apartmentOptions"
+              <q-select class="form__inputsFilterBookings" v-model="filters.unit_id" :options="unitOptions"
                 option-label="label" option-value="value" emit-value map-options clearable dense borderless
-                label="Selecciona un departamento" />
+                label="Selecciona una unidad" />
             </div>
           </div>
           <div class="row py-4 px-5" style="border-top: 1px solid lightgray;">

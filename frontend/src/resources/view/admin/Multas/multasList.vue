@@ -66,7 +66,7 @@ const getStatusBadge = (status) => {
 const confirmDelete = (multa) => {
   Notify.create({
     title: 'Confirmar eliminación',
-    message: `¿Deseas eliminar la multa del departamento ${multa.departament?.number || ''}?`,
+    message: `¿Deseas eliminar la multa dla unidad ${multa.unit?.number || ''}?`,
     cancel: true,
     persistent: true,
   }).onOk(() => {
@@ -134,7 +134,7 @@ onMounted(() => {
             borderless
             class="form__inputsList"
             color="primary"
-            placeholder="Buscar por departamento o descripción..."
+            placeholder="Buscar por unidad o descripción..."
             clearable
             debounce="500"
             @update:model-value="applyFilters"
@@ -174,10 +174,10 @@ onMounted(() => {
             <div class="col-12 col-md-8">
               <div class="flex items-center gap-2 mb-1">
                 <span class="text-subtitle1 text-bold text-primary">
-                  Dpto. {{ m.departament?.number || '—' }}
+                  Dpto. {{ m.unit?.number || '—' }}
                 </span>
-                <span class="text-caption text-gray-500" v-if="m.departament?.owner?.name">
-                  ({{ m.departament.owner.name }})
+                <span class="text-caption text-gray-500" v-if="m.unit?.owner?.name">
+                  ({{ m.unit.owner.name }})
                 </span>
                 <q-chip
                   :color="getStatusBadge(m.status).color"

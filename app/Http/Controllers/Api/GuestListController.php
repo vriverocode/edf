@@ -45,7 +45,7 @@ class GuestListController extends Controller
      */
     public function getForStaff($bookingId)
     {
-        $booking = Booking::with(['comunArea', 'user', 'departament'])->find($bookingId);
+        $booking = Booking::with(['comunArea', 'user', 'unit'])->find($bookingId);
 
         if (! $booking) {
             return $this->returnFail(404, 'Reserva no encontrada');

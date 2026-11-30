@@ -31,7 +31,7 @@ class Booking extends Model
     public const STATUS_PENDING_DEVO = 6;
 
     protected $fillable = [
-        'user_id', 'departament_id', 'comun_area_id', 'booking_number',
+        'user_id', 'unit_id', 'comun_area_id', 'booking_number',
         'date', 'time_from', 'time_to', 'amount', 'type',
         'note', 'motive', 'status', 'kind', 'pending_pay_notification_sent_at', 'is_exclusive',
     ];
@@ -59,9 +59,9 @@ class Booking extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function pay(): HasOne
@@ -189,7 +189,7 @@ class Booking extends Model
             $query->where(function ($sub) use ($term) {
                 $sub->where('booking_number', 'like', "%{$term}%")
                     ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$term}%"))
-                    ->orWhereHas('departament', fn ($d) => $d->where('number', 'like', "%{$term}%"))
+                    ->orWhereHas('unit', fn ($d) => $d->where('number', 'like', "%{$term}%"))
                     ->orWhereHas('comunArea', fn ($a) => $a->where('name', 'like', "%{$term}%"));
             });
         }

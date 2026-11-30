@@ -158,7 +158,7 @@ onMounted(() => {
             <div class="flex justify-between items-center pb-2"
               style="border-bottom: 1px solid rgba(211, 211, 211, 0.534);">
               <span class="text-gray-600 font-medium">Unidad</span>
-              <span class="text-gray-900 font-semibold">{{ booking.departament?.number ? '#' + booking.departament.number : '-' }}</span>
+              <span class="text-gray-900 font-semibold">{{ booking.unit?.number ? '#' + booking.unit.number : '-' }}</span>
             </div>
 
             <!-- Método de pago -->

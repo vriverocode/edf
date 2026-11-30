@@ -57,7 +57,7 @@ const columns = [
   },
   { name: 'booking_number', label: 'Reserva', field: 'booking_number', align: 'center' },
   { name: 'user_name', label: 'Usuario', field: 'user_name', align: 'left' },
-  { name: 'departament_number', label: 'Depto', field: 'departament_number', align: 'center' },
+  { name: 'unit_number', label: 'Depto', field: 'unit_number', align: 'center' },
   { name: 'comun_area', label: 'Área común', field: 'comun_area', align: 'center' },
   { name: 'status_label', label: 'Estado', field: 'status_label', align: 'center' },
   { name: 'kind_label', label: 'Tipo', field: 'kind_label', align: 'center' },
@@ -80,7 +80,7 @@ const getRefunds = (page = 1) => {
   loading.value = true
   const params = { paginate: pagination.value.perPage, page }
   if (filterUser.value) params.user = filterUser.value
-  if (filterDept.value) params.departament = filterDept.value
+  if (filterDept.value) params.unit = filterDept.value
   if (filterStatus.value?.value) params.status = filterStatus.value.value
   if (filterMonth.value?.value) {
     params.month = filterMonth.value.value
@@ -165,7 +165,7 @@ onMounted(() => {
               dense
               outlined
               v-model="filterDept"
-              placeholder="Buscar por departamento (número)"
+              placeholder="Buscar por unidad (número)"
               @keyup.enter="applyFilters"
               clearable
               @clear="applyFilters"

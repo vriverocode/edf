@@ -102,6 +102,7 @@ class NoticeController extends Controller
             unset($data['views']);
         }
         unset($data['user_id']);
+
         return $this->returnSuccess(200, $data);
     }
 
@@ -200,6 +201,7 @@ class NoticeController extends Controller
         if ($request->status === 2) {
             $this->sendNoticeNotification($notice, 2);
         }
+
         return $this->returnSuccess(200, ['status' => $notice->status]);
     }
 
@@ -255,7 +257,7 @@ class NoticeController extends Controller
             return 'Admin';
         }
 
-        return '{"name":"'.$user->name.'", "apartment":"'.$user->apartaments[0]->number.'"}';
+        return '{"name":"'.$user->name.'", "unit":"'.$user->apartmentUnits[0]->number.'"}';
     }
 
     private function applyPaysFilter($query, Request $request)

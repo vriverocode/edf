@@ -41,7 +41,7 @@ const statusInfo = computed(() => {
   return { label: 'Al día', color: 'positive', icon: 'eva-checkmark-circle-outline' }
 })
 
-const apartments = computed(() => (user.value?.units ?? []).filter((u) => u.type === 1))
+const units = computed(() => (user.value?.units ?? []).filter((u) => u.type === 1))
 const parkings = computed(() => (user.value?.units ?? []).filter((u) => u.type === 2))
 const deposits = computed(() => (user.value?.units ?? []).filter((u) => u.type === 3))
 
@@ -272,14 +272,14 @@ onMounted(() => {
                 <div class="text-sm font-bold text-gray-900 uppercase pt-2">Unidades asignadas</div>
 
                 <div
-                  v-if="apartments.length > 0"
+                  v-if="units.length > 0"
                   class="flex justify-between items-center pb-2"
                   style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
                 >
-                  <span class="text-gray-600 font-medium">Departamentos</span>
+                  <span class="text-gray-600 font-medium">Unidades</span>
                   <div class="text-right">
                     <div
-                      v-for="apt in apartments"
+                      v-for="apt in units"
                       :key="apt.id"
                       class="text-gray-900 font-semibold flex items-center gap-1 justify-end"
                     >
@@ -329,7 +329,7 @@ onMounted(() => {
                 </div>
 
                 <div
-                  v-if="apartments.length === 0 && parkings.length === 0 && deposits.length === 0"
+                  v-if="units.length === 0 && parkings.length === 0 && deposits.length === 0"
                   class="flex justify-between items-center pb-2"
                   style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
                 >

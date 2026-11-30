@@ -215,8 +215,8 @@ export const useQuotaStore = defineStore('Quota', {
           if (data.year) params.set('year', String(data.year))
           if (data.owner) params.set('owner', String(data.owner))
           if (data.status !== undefined && data.status !== null && data.status !== '') params.set('status', String(data.status))
-          if (data.departament_ids && data.departament_ids.length) {
-            data.departament_ids.forEach(id => params.append('departament_ids[]', String(id)))
+          if (data.unit_ids && data.unit_ids.length) {
+            data.unit_ids.forEach(id => params.append('unit_ids[]', String(id)))
           }
           const qs = params.toString()
           query = qs ? '?' + qs : ''
@@ -628,8 +628,8 @@ export const useQuotaStore = defineStore('Quota', {
         if (filter.amount_type) params.set('amount_type', String(filter.amount_type));
         if (filter.sort_by) params.set('sort_by', String(filter.sort_by));
         if (filter.sort_dir) params.set('sort_dir', String(filter.sort_dir));
-        if (Array.isArray(filter.departament_ids)) {
-          filter.departament_ids.forEach(id => params.append('departament_ids[]', String(id)))
+        if (Array.isArray(filter.unit_ids)) {
+          filter.unit_ids.forEach(id => params.append('unit_ids[]', String(id)))
         }
         return params.toString();
       } catch (e) {

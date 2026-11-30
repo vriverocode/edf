@@ -122,7 +122,7 @@ onMounted(() => {
                                         </div>
                                         <div class="flex items-center">
                                             <div class="text-body2 text-grey-6 ">#
-                                                {{ item.departament?.number || 'Apt. no asignado' }}</div>
+                                                {{ item.unit?.number || 'Apt. no asignado' }}</div>
                                             <div class="text-caption text-grey-6 ml-1">
                                                 ({{ item.type_label || item.user?.rol?.name }})
                                             </div>

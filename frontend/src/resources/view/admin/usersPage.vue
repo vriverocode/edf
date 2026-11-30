@@ -4,7 +4,7 @@ import { useAuthStore } from '@/services/store/auth.services';
 import bg from '@/assets/img/util/bg3.webp'
 import iconsApp from '@/assets/icons/index'
 import { useRouter } from 'vue-router';
-import unidades from '@/assets/img/menu/departamentos.png'
+import unidades from '@/assets/img/menu/unidades.png'
 import usuarios from '@/assets/img/menu/usuarios.png'
 import visitas from '@/assets/img/menu/visitas.png'
 

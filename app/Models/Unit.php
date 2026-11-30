@@ -2,25 +2,27 @@
 
 namespace App\Models;
 
-use Database\Factories\Api\DepartamentControllerFactory;
+use Database\Factories\Api\UnitFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 // use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class Departament extends Model
+class Unit extends Model
 {
-    /** @use HasFactory<DepartamentControllerFactory> */
+    /** @use HasFactory<UnitFactory> */
     use HasFactory;
 
-    const TYPE_DEPARTAMENTO = 1;
+    protected $table = 'units';
 
-    const TYPE_ESTACIONAMIENTO = 2;
+    const TYPE_APARTMENT = 1;
 
-    const TYPE_DEPOSITO = 3;
+    const TYPE_PARKING = 2;
 
-    const TYPE_LAV = 4;
+    const TYPE_DEPOSIT = 3;
+
+    const TYPE_LAUNDRY = 4;
 
     public $appends = ['inter_number', 'pending_amount_quota', 'type_label', 'rent_type_label'];
 
@@ -57,7 +59,7 @@ class Departament extends Model
 
     public function peoples()
     {
-        return $this->hasMany(PeoplesXDepartaments::class, 'departament_id', 'id');
+        return $this->hasMany(UnitTenant::class, 'unit_id', 'id');
     }
 
     public function activeTenantPivot()
@@ -80,29 +82,29 @@ class Departament extends Model
 
     public function visits()
     {
-        return $this->hasMany(Visit::class, 'departament_id', 'id');
+        return $this->hasMany(Visit::class, 'unit_id', 'id');
     }
 
     public function quotas()
     {
-        return $this->hasMany(Quota::class, 'departament_id');
+        return $this->hasMany(Quota::class, 'unit_id');
     }
 
     public function pendingQuotas()
     {
-        return $this->hasMany(Quota::class, 'departament_id')->where('status', '=', 1);
+        return $this->hasMany(Quota::class, 'unit_id')->where('status', '=', 1);
     }
 
     public function dueQuotas()
     {
-        return $this->hasMany(Quota::class, 'departament_id')->overdueOrPendingOlderThan(2);
+        return $this->hasMany(Quota::class, 'unit_id')->overdueOrPendingOlderThan(2);
     }
 
     public function getTypeLabelAttribute()
     {
         $types = [
             '',
-            'Departamento',
+            'Unidad',
             'Estacionamiento',
             'Deposito',
             'Lavandería',
@@ -132,6 +134,6 @@ class Departament extends Model
 
     public function waterReadings()
     {
-        return $this->hasMany(WaterReading::class, 'departament_id');
+        return $this->hasMany(WaterReading::class, 'unit_id');
     }
 }

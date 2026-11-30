@@ -19,7 +19,7 @@ const router = useRouter()
 const filters = ref({
   search: '',
   status: [],
-  departament_id: '',
+  unit_id: '',
   date_from: '',
   date_to: '',
 })
@@ -29,7 +29,7 @@ const selectedVisit = ref(null)
 const loadingDelete = ref(false)
 const activeFilterSearch = ref('')
 const statusOptions = ref([])
-const apartmentOptions = ref([])
+const unitOptions = ref([])
 const lastPage = ref(1)
 const total = ref(0)
 const perPage = ref(15)
@@ -38,7 +38,7 @@ const { page, restoreFromQuery, syncToUrl, onPageChange } = usePaginationState({
   filters: [
     { key: 'search', get: () => filters.value.search, set: (v) => { filters.value.search = v || '' } },
     { key: 'status', get: () => filters.value.status, set: (v) => { filters.value.status = Array.isArray(v) ? v.map(Number) : v ? [Number(v)] : [] } },
-    { key: 'departament_id', get: () => filters.value.departament_id, set: (v) => { filters.value.departament_id = v || '' } },
+    { key: 'unit_id', get: () => filters.value.unit_id, set: (v) => { filters.value.unit_id = v || '' } },
     { key: 'date_from', get: () => filters.value.date_from, set: (v) => { filters.value.date_from = v || '' } },
     { key: 'date_to', get: () => filters.value.date_to, set: (v) => { filters.value.date_to = v || '' } }
   ]
@@ -73,10 +73,10 @@ const getVisits = (newPage = 1) => {
 
 const isUsingFilter = () => {
   const hasStatus = Array.isArray(filters.value.status) && filters.value.status.length > 0
-  const hasApartment = !!filters.value.departament_id
+  const hasUnit = !!filters.value.unit_id
   const hasDateFrom = !!filters.value.date_from
   const hasDateTo = !!filters.value.date_to
-  activeFilterSearch.value = filters.value.search || hasStatus || hasApartment || hasDateFrom || hasDateTo ? 'active-filter' : ''
+  activeFilterSearch.value = filters.value.search || hasStatus || hasUnit || hasDateFrom || hasDateTo ? 'active-filter' : ''
 }
 
 const getVisitsWithFilter = (newFilter) => {
@@ -91,11 +91,11 @@ const loadFilterOptions = () => {
     .then((response) => {
       if (response.code !== 200) throw response
       statusOptions.value = response.data?.statuses || []
-      apartmentOptions.value = response.data?.apartments || []
+      unitOptions.value = response.data?.units || []
     })
     .catch(() => {
       statusOptions.value = []
-      apartmentOptions.value = []
+      unitOptions.value = []
     })
 }
 
@@ -190,7 +190,7 @@ onMounted(() => {
                           DNI: {{ visit.dni }}
                         </div>
                         <div class="text-caption text-grey-6">
-                          #{{ visit.departament?.number || 'Apt. N/A' }} - {{ formatDate(visit.date) }}
+                          #{{ visit.unit?.number || 'Apt. N/A' }} - {{ formatDate(visit.date) }}
                         </div>
 
                       </div>
@@ -249,7 +249,7 @@ onMounted(() => {
               No hay visitas registradas
             </div>
             <div class="text-grey-6 text-center q-mb-lg">
-              Registra las visitas que recibas en tu departamento.
+              Registra las visitas que recibas en tu unidad.
             </div>
           </div>
         </template>
@@ -265,9 +265,9 @@ onMounted(() => {
       :dialog="modal === 'filter'"
       :current-filters="filters"
       :status-options="statusOptions"
-      :apartment-options="apartmentOptions"
+      :unit-options="unitOptions"
       title="Filtrar mis visitas"
-      search-label="Buscar por nombre, DNI o departamento"
+      search-label="Buscar por nombre, DNI o unidad"
       @closeModal="modal = ''"
       @updateList="getVisitsWithFilter"
     />

@@ -20,12 +20,12 @@ const loadingId = ref(null)
 const filters = ref({
   search: '',
   status: [],
-  departament_id: '',
+  unit_id: '',
 })
 const modal = ref('')
 const activeFilterSearch = ref('')
 const statusOptions = ref([])
-const apartmentOptions = ref([])
+const unitOptions = ref([])
 
 const showNotify = (type, text) => {
   Notify.create({
@@ -57,8 +57,8 @@ const getVisits = () => {
 
 const isUsingFilter = () => {
   const hasStatus = Array.isArray(filters.value.status) && filters.value.status.length > 0
-  const hasApartment = !!filters.value.departament_id
-  activeFilterSearch.value = filters.value.search || hasStatus || hasApartment ? 'active-filter' : ''
+  const hasUnit = !!filters.value.unit_id
+  activeFilterSearch.value = filters.value.search || hasStatus || hasUnit ? 'active-filter' : ''
 }
 
 const getVisitsWithFilter = (newFilter) => {
@@ -72,11 +72,11 @@ const loadFilterOptions = () => {
     .then((response) => {
       if (response.code !== 200) throw response
       statusOptions.value = response.data?.statuses || []
-      apartmentOptions.value = response.data?.apartments || []
+      unitOptions.value = response.data?.units || []
     })
     .catch(() => {
       statusOptions.value = []
-      apartmentOptions.value = []
+      unitOptions.value = []
     })
 }
 
@@ -155,7 +155,7 @@ onMounted(() => {
                           Reserva: #000{{ visit.airbnb.id }}
                         </div>
                         <div class="text-caption text-grey-6 pt-1">
-                          #{{ visit.departament?.number || 'Apt. N/A' }} - {{ formatDate(visit.date) }}
+                          #{{ visit.unit?.number || 'Apt. N/A' }} - {{ formatDate(visit.date) }}
                           <template v-if="visit.hour">· {{ visit.hour }}</template>
                         </div>
                       </div>
@@ -214,8 +214,8 @@ onMounted(() => {
     </template>
 
     <filterModal :dialog="modal === 'filter'" :current-filters="filters" :status-options="statusOptions"
-      :apartment-options="apartmentOptions" title="Filtrar visitas de seguridad"
-      search-label="Buscar por nombre, DNI o departamento" @closeModal="modal = ''" @updateList="getVisitsWithFilter" />
+      :unit-options="unitOptions" title="Filtrar visitas de seguridad"
+      search-label="Buscar por nombre, DNI o unidad" @closeModal="modal = ''" @updateList="getVisitsWithFilter" />
   </div>
 </template>
 

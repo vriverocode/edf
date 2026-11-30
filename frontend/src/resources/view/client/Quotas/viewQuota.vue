@@ -48,7 +48,7 @@ const selectedQuotaIds = computed(() => {
 
 const hasQuotaSelection = computed(() => selectedQuotaIds.value.length > 1)
 
-const departmentTypeLabel = (type) => {
+const unitTypeLabel = (type) => {
   const labels = { 1: 'DPT', 2: 'EST', 3: 'DPO', 4: 'LAV' }
   return labels[type] || 'UNI'
 }
@@ -57,7 +57,7 @@ const getUnitInfo = (type) => {
   if (type === 2) return { label: 'Estacionamiento' }
   if (type === 3) return { label: 'Depósito' }
   if (type === 4) return { label: 'Lavandería' }
-  return { label: 'Departamento' }
+  return { label: 'Unidad' }
 }
 
 const money = (value) => Number(value || 0).toFixed(2)
@@ -71,10 +71,10 @@ const formatDate = (date) => {
 
 const buildBreakdownItem = (quota, isCurrent = false) => ({
   id: quota.id,
-  departament_id: quota.departament_id ?? quota.departament?.id,
-  number: quota.departament?.number || quota.departament_number || '—',
-  type: quota.departament?.type,
-  typeLabel: departmentTypeLabel(quota.departament?.type),
+  unit_id: quota.unit_id ?? quota.unit?.id,
+  number: quota.unit?.number || quota.unit_number || '—',
+  type: quota.unit?.type,
+  typeLabel: unitTypeLabel(quota.unit?.type),
   maintenance_amount: quota.maintenance_amount,
   water_amount: quota.water_amount,
   extra_amount: quota.extra_amount,
@@ -259,7 +259,7 @@ const multaRows = computed(() => {
       id: multa.id,
       description: multa.description || 'Multa',
       ruleCode: multa.rule?.code || null,
-      number: quota?.number || quota?.departament?.number || null,
+      number: quota?.number || quota?.unit?.number || null,
       installment: installment > 0 ? installment : null,
       installments,
       amount: round2(monthly),
@@ -289,7 +289,7 @@ const predioLabel = computed(() => {
   if (Array.isArray(responsibleUnits.value) && responsibleUnits.value.length) {
     return responsibleUnits.value.map(u => u.number).filter(Boolean).join(', ')
   }
-  return quotaData.value?.departament?.number || '—'
+  return quotaData.value?.unit?.number || '—'
 })
 
 const waterReading = computed(() => quotaData.value?.waterReading || null)
@@ -301,8 +301,8 @@ const waterUnitsRows = computed(() => {
   if (waterReading.value && !rows.some(r => Number(r.id) === currentId)) {
     rows.unshift({
       id: currentId,
-      number: quotaData.value?.departament?.number,
-      type: quotaData.value?.departament?.type,
+      number: quotaData.value?.unit?.number,
+      type: quotaData.value?.unit?.type,
       waterReading: waterReading.value,
       water_amount: Number(quotaData.value?.water_amount || 0),
       has_water_reading: true,
@@ -349,11 +349,11 @@ const hasWaterSection = computed(() =>
   Number(quotaData.value?.water_amount || 0) > 0
 )
 
-const currentDepartamentId = computed(() =>
-  Number(quotaData.value?.departament_id ?? quotaData.value?.departament?.id)
+const currentUnitId = computed(() =>
+  Number(quotaData.value?.unit_id ?? quotaData.value?.unit?.id)
 )
 
-const isCurrentUnit = (unit) => Number(unit.id) === currentDepartamentId.value
+const isCurrentUnit = (unit) => Number(unit.id) === currentUnitId.value
 
 const sortedUnitQuotas = computed(() => {
   const typeOrder = { 1: 0, 2: 1, 3: 2, 4: 3 }
@@ -371,12 +371,12 @@ const unitQuotasTotal = computed(() =>
 
 const unitQuotaForMonth = (unit) => {
   const match = sortedUnitQuotas.value.find(q =>
-    Number(q.departament_id) === Number(unit.id) ||
+    Number(q.unit_id) === Number(unit.id) ||
     q.number === unit.number
   )
   if (match) return match.id
   return allQuotasForBreakdown.value.find(q =>
-    Number(q.departament_id) === Number(unit.id) ||
+    Number(q.unit_id) === Number(unit.id) ||
     q.number === unit.number
   )?.id || null
 }
@@ -421,7 +421,7 @@ const fetchQuotaById = async (id, quotaIds = []) => {
     if (quotaIds.length) {
       const ids = new Set(quotaIds.map(Number))
       const units = (data.unit_quotas || []).filter((q) => ids.has(Number(q.id)))
-      const unitDeptIds = new Set(units.map((q) => Number(q.departament_id)))
+      const unitDeptIds = new Set(units.map((q) => Number(q.unit_id)))
       const responsible = (data.responsible_units || [])
         .filter((u) => unitDeptIds.has(Number(u.id)))
 
@@ -555,11 +555,11 @@ loadQuota(route.params.id || route.query.id)
             </div>
             <div class="invoice-info-item items-end">
               <span class="invoice-info-item__label">Propietario</span>
-              <span class="invoice-info-item__value">{{ quotaData.owner_profile?.name ?? quotaData.departament?.owner?.name ?? '—' }}</span>
+              <span class="invoice-info-item__value">{{ quotaData.owner_profile?.name ?? quotaData.unit?.owner?.name ?? '—' }}</span>
             </div>
             <div class="invoice-info-item">
               <span class="invoice-info-item__label">Responsable de pago</span>
-              <span class="invoice-info-item__value">{{ quotaData.responsible_pivot?.user?.name ?? quotaData.departament?.owner?.name ?? '—' }}</span>
+              <span class="invoice-info-item__value">{{ quotaData.responsible_pivot?.user?.name ?? quotaData.unit?.owner?.name ?? '—' }}</span>
             </div>
             <div class="invoice-info-item items-end">
               <span class="invoice-info-item__label">{{ hasQuotaSelection ? 'Total seleccionado' : 'Total mes (todas las unidades)' }}</span>
@@ -581,7 +581,7 @@ loadQuota(route.params.id || route.query.id)
             </div>
             <div class="invoice-info-item items-end">
               <span class="invoice-info-item__label">Tipo de área</span>
-              <span class="invoice-info-item__value">{{ quotaData.departament?.type_label ?? departmentTypeLabel(quotaData.departament?.type) }}</span>
+              <span class="invoice-info-item__value">{{ quotaData.unit?.type_label ?? unitTypeLabel(quotaData.unit?.type) }}</span>
             </div>
           </div>
         </div>
@@ -603,7 +603,7 @@ loadQuota(route.params.id || route.query.id)
               >
                 {{ unit.number }}
               </button>
-              <span class="text-xs text-gray-500">{{ departmentTypeLabel(unit.type) }}</span>
+              <span class="text-xs text-gray-500">{{ unitTypeLabel(unit.type) }}</span>
             </div>
             <span v-if="unit.area != null" class="text-xs text-gray-500">{{ Number(unit.area).toFixed(2) }} m²</span>
           </div>

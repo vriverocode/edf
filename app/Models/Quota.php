@@ -22,8 +22,8 @@ class Quota extends Model
     ];
 
     protected $fillable = [
-        'departament_id',
-        'peoples_x_departments_id',
+        'unit_id',
+        'unit_tenant_id',
         'water_reading_id',
         'maintenance_amount',
         'water_amount',
@@ -40,14 +40,14 @@ class Quota extends Model
 
     public $appends = ['status_label', 'status_color', 'status_icon', 'month_label'];
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class, 'departament_id', 'id');
+        return $this->belongsTo(Unit::class, 'unit_id', 'id');
     }
 
     public function responsiblePivot(): BelongsTo
     {
-        return $this->belongsTo(PeoplesXDepartaments::class, 'peoples_x_departments_id');
+        return $this->belongsTo(UnitTenant::class, 'unit_tenant_id');
     }
 
     public function pays(): BelongsToMany
@@ -55,9 +55,9 @@ class Quota extends Model
         return $this->belongsToMany(Pay::class, 'pay_quota');
     }
 
-    public function departmentCharges(): BelongsToMany
+    public function unitCharges(): BelongsToMany
     {
-        return $this->belongsToMany(DepartmentCharge::class, 'charge_quota')->withPivot('installment_number');
+        return $this->belongsToMany(UnitCharge::class, 'charge_quota')->withPivot('installment_number');
     }
 
     public function multas(): BelongsToMany
@@ -72,7 +72,7 @@ class Quota extends Model
 
     public function isTenantResponsible(): bool
     {
-        return $this->peoples_x_departments_id !== null;
+        return $this->unit_tenant_id !== null;
     }
 
     public function scopeForMonthYear(Builder $query, int $month, int $year): Builder
@@ -84,7 +84,7 @@ class Quota extends Model
 
     /**
      * Cuotas que el usuario puede ver: unidades que posee, unidades donde es
-     * responsable del pago (peoples_x_departments_id) y unidades donde tiene el
+     * responsable del pago (unit_tenant_id) y unidades donde tiene el
      * pivote de inquilino con tenant_pays_quota activo.
      *
      * Vive en el modelo para que QuotaController y PayController compartan una
@@ -93,12 +93,12 @@ class Quota extends Model
     public function scopeVisibleToUser(Builder $query, int $userId): Builder
     {
         return $query->where(function (Builder $queryBuilder) use ($userId) {
-            $queryBuilder->whereHas('departament', fn (Builder $builder) => $builder->where('user_id', $userId))
+            $queryBuilder->whereHas('unit', fn (Builder $builder) => $builder->where('user_id', $userId))
                 ->orWhereHas('responsiblePivot', fn (Builder $builder) => $builder->where('user_id', $userId))
-                ->orWhereHas('departament.peoples', fn (Builder $builder) => $builder
+                ->orWhereHas('unit.peoples', fn (Builder $builder) => $builder
                     ->where('user_id', $userId)
                     ->where('type', Rol::INQUILINO)
-                    ->where('departaments.tenant_pays_quota', true));
+                    ->where('units.tenant_pays_quota', true));
         });
     }
 
@@ -258,7 +258,7 @@ class Quota extends Model
         }
 
         $base = fn () => static::query()
-            ->when(! empty($deptIds), fn ($q) => $q->whereIn('departament_id', $deptIds));
+            ->when(! empty($deptIds), fn ($q) => $q->whereIn('unit_id', $deptIds));
 
         $hasByYear = $base()
             ->where('month', $currentMonth)
@@ -282,7 +282,7 @@ class Quota extends Model
             return false;
         }
 
-        $deptIds = $quotas->pluck('departament_id')->filter()->unique()->values()->all();
+        $deptIds = $quotas->pluck('unit_id')->filter()->unique()->values()->all();
 
         return static::isOpenPeriod($period['month'], $period['year'], $deptIds);
     }
@@ -296,7 +296,7 @@ class Quota extends Model
                         ->orderByRaw('FIELD(pays.status, 1, 2, 6, 5, 4, 3)')
                         ->orderByDesc('pay_date');
                 },
-                'departament.owner',
+                'unit.owner',
                 'responsiblePivot.user',
             ])
             ->orderBy('created_at', 'desc');
@@ -305,7 +305,7 @@ class Quota extends Model
     public static function aggregateMonthlySummary(Collection $quotas): array
     {
         $ownerIds = $quotas
-            ->pluck('departament.user_id')
+            ->pluck('unit.user_id')
             ->filter()
             ->unique();
 
@@ -322,15 +322,15 @@ class Quota extends Model
         ];
     }
 
-    public static function countPendingQuotaPaymentsForMonth(int $month, int $year, array $departamentIds = []): int
+    public static function countPendingQuotaPaymentsForMonth(int $month, int $year, array $unitIds = []): int
     {
         return Pay::query()
             ->where('type', 1)
             ->where('status', 1)
-            ->whereHas('quotas', function (Builder $query) use ($month, $year, $departamentIds) {
+            ->whereHas('quotas', function (Builder $query) use ($month, $year, $unitIds) {
                 $query->forMonthYear($month, $year);
-                if ($departamentIds) {
-                    $query->whereIn('departament_id', $departamentIds);
+                if ($unitIds) {
+                    $query->whereIn('unit_id', $unitIds);
                 }
             })
             ->count();
@@ -393,13 +393,13 @@ class Quota extends Model
                 $year = $quota->due_date
                     ? Carbon::parse($quota->due_date)->year
                     : now()->year;
-                $tenantPays = $quota->departament->tenant_pays_quota ?? false;
+                $tenantPays = $quota->unit->tenant_pays_quota ?? false;
 
                 return $quota->month.'_'.$year.($tenantPays ? '_tenant' : '');
             })
             ->map(function ($group) {
                 $firstQuota = $group->first();
-                $owner = $firstQuota->departament->owner ?? null;
+                $owner = $firstQuota->unit->owner ?? null;
 
                 if ($group->contains(fn ($q) => (int) $q->status === 1)) {
                     $status = 1;
@@ -414,13 +414,13 @@ class Quota extends Model
                 $details = $group->values()->all();
 
                 usort($details, function ($a, $b) {
-                    $typeA = $a['departament']['type'] ?? 0;
-                    $typeB = $b['departament']['type'] ?? 0;
+                    $typeA = $a['unit']['type'] ?? 0;
+                    $typeB = $b['unit']['type'] ?? 0;
                     if ($typeA !== $typeB) {
                         return $typeA <=> $typeB;
                     }
 
-                    return ($a['departament']['inter_number'] ?? 0) <=> ($b['departament']['inter_number'] ?? 0);
+                    return ($a['unit']['inter_number'] ?? 0) <=> ($b['unit']['inter_number'] ?? 0);
                 });
 
                 foreach ($details as &$detail) {
@@ -437,7 +437,7 @@ class Quota extends Model
                     'description' => 'Cuota Consolidada ('.$group->count().' unidades asignadas)',
                     'owner_name' => $owner ? $owner->name : 'Desconocido',
                     'owner_id' => $owner?->id,
-                    'departament_number' => $firstQuota->departament->number ?? '',
+                    'unit_number' => $firstQuota->unit->number ?? '',
                     'maintenance_amount' => $group->sum('maintenance_amount'),
                     'water_amount' => $group->sum('water_amount'),
                     'amount' => $group->sum('amount'),
@@ -460,10 +460,10 @@ class Quota extends Model
     {
         return $quotas
             ->groupBy(function ($quota) {
-                $tenantPays = $quota->departament->tenant_pays_quota ?? false;
+                $tenantPays = $quota->unit->tenant_pays_quota ?? false;
                 $responsibleId = $tenantPays
                     ? ($quota->responsiblePivot->user->id ?? null)
-                    : ($quota->departament->user_id ?? null);
+                    : ($quota->unit->user_id ?? null);
                 $year = $quota->due_date
                     ? Carbon::parse($quota->due_date)->year
                     : now()->year;
@@ -472,8 +472,8 @@ class Quota extends Model
             })
             ->map(function ($group) {
                 $firstQuota = $group->first();
-                $owner = $firstQuota->departament->owner ?? null;
-                $tenantPays = $firstQuota->departament->tenant_pays_quota ?? false;
+                $owner = $firstQuota->unit->owner ?? null;
+                $tenantPays = $firstQuota->unit->tenant_pays_quota ?? false;
                 $responsibleUser = $tenantPays
                     ? ($firstQuota->responsiblePivot->user ?? null)
                     : $owner;
@@ -494,13 +494,13 @@ class Quota extends Model
                 $details = $group->values()->all();
 
                 usort($details, function ($a, $b) {
-                    $typeA = $a['departament']['type'] ?? 0;
-                    $typeB = $b['departament']['type'] ?? 0;
+                    $typeA = $a['unit']['type'] ?? 0;
+                    $typeB = $b['unit']['type'] ?? 0;
                     if ($typeA !== $typeB) {
                         return $typeA <=> $typeB;
                     }
 
-                    return ($a['departament']['inter_number'] ?? 0) <=> ($b['departament']['inter_number'] ?? 0);
+                    return ($a['unit']['inter_number'] ?? 0) <=> ($b['unit']['inter_number'] ?? 0);
                 });
 
                 foreach ($details as &$detail) {
@@ -511,17 +511,17 @@ class Quota extends Model
                 }
 
                 $detailNumbers = collect($details)
-                    ->map(fn ($d) => $d['departament']['number'] ?? null)
+                    ->map(fn ($d) => $d['unit']['number'] ?? null)
                     ->filter()
                     ->unique()
                     ->values();
 
                 $typeOneDetail = collect($details)->first(
-                    fn ($d) => (int) ($d['departament']['type'] ?? 0) === 1
+                    fn ($d) => (int) ($d['unit']['type'] ?? 0) === 1
                 );
                 $hasTypeOne = $typeOneDetail !== null;
-                $sortInterNumber = (int) ($typeOneDetail['departament']['inter_number']
-                    ?? $firstQuota->departament->inter_number
+                $sortInterNumber = (int) ($typeOneDetail['unit']['inter_number']
+                    ?? $firstQuota->unit->inter_number
                     ?? 0);
 
                 return [
@@ -533,8 +533,8 @@ class Quota extends Model
                     'responsible_id' => $responsibleUser?->id,
                     'owner_name' => $owner ? $owner->name : 'Desconocido',
                     'owner_id' => $owner?->id,
-                    'departament_number' => $detailNumbers->isNotEmpty() ? $detailNumbers->implode(' - ') : ($firstQuota->departament->number ?? ''),
-                    'departament_inter_number' => $sortInterNumber,
+                    'unit_number' => $detailNumbers->isNotEmpty() ? $detailNumbers->implode(' - ') : ($firstQuota->unit->number ?? ''),
+                    'unit_inter_number' => $sortInterNumber,
                     'has_type_one' => $hasTypeOne,
                     'maintenance_amount' => $group->sum('maintenance_amount'),
                     'water_amount' => $group->sum('water_amount'),
@@ -553,7 +553,7 @@ class Quota extends Model
                     return $hasTypeOne;
                 }
 
-                return ((int) ($a['departament_inter_number'] ?? 0)) <=> ((int) ($b['departament_inter_number'] ?? 0));
+                return ((int) ($a['unit_inter_number'] ?? 0)) <=> ((int) ($b['unit_inter_number'] ?? 0));
             })
             ->values();
     }

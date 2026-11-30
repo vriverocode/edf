@@ -45,8 +45,8 @@ const recordCount = computed(() =>
     const details = Array.isArray(group.details) ? group.details : [];
     const typeOneIds = new Set(
       details
-        .filter((d) => Number(d?.departament?.type) === 1)
-        .map((d) => d?.departament?.id)
+        .filter((d) => Number(d?.unit?.type) === 1)
+        .map((d) => d?.unit?.id)
     );
     return sum + (typeOneIds.size > 0 ? typeOneIds.size : 1);
   }, 0)
@@ -54,16 +54,16 @@ const recordCount = computed(() =>
 
 const getDeptSortMeta = (quota) => {
   const details = Array.isArray(quota?.details) ? quota.details : [];
-  const typeOne = details.find((item) => Number(item?.departament?.type) === 1);
+  const typeOne = details.find((item) => Number(item?.unit?.type) === 1);
   if (typeOne) {
     return {
       hasTypeOne: true,
-      interNumber: Number(typeOne.departament?.inter_number ?? 0),
+      interNumber: Number(typeOne.unit?.inter_number ?? 0),
     };
   }
   return {
     hasTypeOne: false,
-    interNumber: Number(quota?.departament_inter_number ?? 0),
+    interNumber: Number(quota?.unit_inter_number ?? 0),
   };
 };
 
@@ -162,7 +162,7 @@ const restoreFromQuery = () => {
   restoring.value = false;
 };
 
-const fetchDepartments = () => {
+const fetchUnits = () => {
   ApiService.setHeader();
   ApiService.get('/api/apartments/byFind')
     .then(({ data }) => {
@@ -196,7 +196,7 @@ const goBack = () => {
 };
 
 const goTo = (quota) => {
-  const ownerId = quota.owner_id ?? quota.details?.[0]?.departament?.owner?.id;
+  const ownerId = quota.owner_id ?? quota.details?.[0]?.unit?.owner?.id;
   if (quota.pending_validation && quota.pay_id) {
     router.push(`/admin/pay/validate/${quota.pay_id}`);
     return;
@@ -249,7 +249,7 @@ const unitsInQuota = (quota) => {
 
   const numbers = details
     .map((element) => {
-      const num = element?.departament?.number;
+      const num = element?.unit?.number;
       return num !== null && num !== undefined && num !== '' ? String(num) : null;
     })
     .filter(Boolean);
@@ -258,13 +258,13 @@ const unitsInQuota = (quota) => {
     return [...new Set(numbers)].join(' - ');
   }
 
-  return quota.departament_number || 'Sin unidad';
+  return quota.unit_number || 'Sin unidad';
 };
 
 onMounted(() => {
   restoreFromQuery();
   getQuotas();
-  fetchDepartments();
+  fetchUnits();
 });
 </script>
 
@@ -289,7 +289,7 @@ onMounted(() => {
         </div>
         <div class="col-md-4 col-12 px-2 mt-3 md:mt-0">
           <q-select dense borderless v-model="selectedDept" :options="deptOptions" emit-value map-options
-          use-input input-debounce="400" @filter="filterDept" placeholder="Departamento"
+          use-input input-debounce="400" @filter="filterDept" placeholder="Unidad"
           class="form__inputsStatus" clearable @update:model-value="onChangeDept">
             <template v-slot:prepend>
               <q-icon name="eva-home-outline" size="xs" />

@@ -247,8 +247,8 @@
                 4 => '#dc2626',
             ];
             $statusColor = $statusColors[$item['status']] ?? '#6b7280';
-            $unitNumber = $item['departament']?->number ?? '-';
-            $unitType = $item['departament']?->type_label ?? '-';
+            $unitNumber = $item['unit']?->number ?? '-';
+            $unitType = $item['unit']?->type_label ?? '-';
             $ownerName = $item['owner']?->name ?? '-';
             $responsibleName = $item['responsible']?->name ?? $ownerName;
             $extraAmount = (float) ($item['extra_amount'] ?? 0);

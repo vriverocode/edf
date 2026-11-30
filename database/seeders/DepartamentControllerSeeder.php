@@ -4,7 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 
-class DepartamentControllerSeeder extends Seeder
+class UnitControllerSeeder extends Seeder
 {
     /**
      * Run the database seeds.

@@ -2,13 +2,13 @@
 
 namespace Database\Factories\Api;
 
-use App\Models\Api\DepartamentController;
+use App\Models\Unit;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<DepartamentController>
+ * @extends Factory<Unit>
  */
-class DepartamentControllerFactory extends Factory
+class UnitFactory extends Factory
 {
     /**
      * Define the model's default state.

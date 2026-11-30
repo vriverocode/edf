@@ -91,8 +91,8 @@ const reloadVisit = () => {
                 </div>
               </div>
               <div class="mt-4 md:pr-5 pr-3">
-                <div class="text-grey-7 font-medium text-md">Departamento:</div>
-                <div class="text-primary text-md font-bold">{{ visit.departament?.number }}</div>
+                <div class="text-grey-7 font-medium text-md">Unidad:</div>
+                <div class="text-primary text-md font-bold">{{ visit.unit?.number }}</div>
               </div>
             </div>
           </div>

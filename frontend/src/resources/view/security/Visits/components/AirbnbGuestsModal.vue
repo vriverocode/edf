@@ -95,7 +95,7 @@ const markGuestArrived = (guest) => {
         <div>
           <div class="text-h6 text-weight-bold">Huespedes de la reserva</div>
           <div class="text-caption text-grey-7">
-            Apt. #{{ rent?.departament?.number || 'N/A' }}
+            Apt. #{{ rent?.unit?.number || 'N/A' }}
             <template v-if="rent?.init_date">
               · {{ formatDate(rent?.init_date) }}
             </template>

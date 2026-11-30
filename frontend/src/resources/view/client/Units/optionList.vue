@@ -6,7 +6,7 @@ import iconsApp from '@/assets/icons/index'
 import { useRouter } from 'vue-router';
 import { computed } from 'vue';
 import pagos from '@/assets/img/menu/mis-pagos.png'
-import departamentos from '@/assets/img/menu/departamentos.png'
+import unidades from '@/assets/img/menu/unidades.png'
 import cuotas from '@/assets/img/menu/cuotas-mantenimiento.png'
 
 
@@ -27,7 +27,7 @@ const menu = [
   },
   {
     title: 'Mis propiedades',
-    icon: departamentos,
+    icon: unidades,
     link: '/client/department/my-unit',
   },
   {

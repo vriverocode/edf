@@ -24,14 +24,14 @@ class ResidentOnboardingMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $urbanismoName = $this->user->urbanismo?->nombre ?? 'Easycondo';
+        $communityName = $this->user->community?->name ?? 'Easycondo';
 
         return new Envelope(
             from: new Address(
                 (string) config('mail.from.address'),
                 (string) config('mail.from.name'),
             ),
-            subject: 'Activa tu cuenta en '.$urbanismoName,
+            subject: 'Activa tu cuenta en '.$communityName,
         );
     }
 
@@ -41,7 +41,7 @@ class ResidentOnboardingMail extends Mailable
             view: 'mails.onboarding.magic-link',
             with: [
                 'userName' => $this->user->name,
-                'urbanismoName' => $this->user->urbanismo?->nombre ?? 'tu comunidad',
+                'communityName' => $this->user->community?->name ?? 'tu comunidad',
                 'activationUrl' => $this->activationUrl,
                 'expiresInDays' => 7,
             ],

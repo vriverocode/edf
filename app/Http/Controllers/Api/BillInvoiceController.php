@@ -32,7 +32,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -62,7 +62,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -86,7 +86,7 @@ class BillInvoiceController extends Controller
             ->setOption('isRemoteEnabled', true);
 
         $filename = 'recibo-'.
-            $invoiceData['departament']->number.
+            $invoiceData['unit']->number.
             '-'.strtolower($invoiceData['monthLabel']).
             '-'.$invoiceData['year'].'.pdf';
 
@@ -101,7 +101,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
         ])->find($quotaId);
 
@@ -120,7 +120,7 @@ class BillInvoiceController extends Controller
             ->setOption('isRemoteEnabled', true);
 
         $filename = 'recibo-mantenimiento-'.
-            $receiptData['departament']->number.
+            $receiptData['unit']->number.
             '-'.strtolower($receiptData['monthLabel']).
             '-'.$receiptData['year'].'.pdf';
 
@@ -150,7 +150,7 @@ class BillInvoiceController extends Controller
         }
 
         $quotas = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'responsiblePivot.user',
             'waterReading',
             'pays' => function ($query) {
@@ -179,7 +179,7 @@ class BillInvoiceController extends Controller
             ->setOption('isRemoteEnabled', true);
 
         $filename = 'recibos-'.
-            str_replace([' ', '/'], '-', (string) ($invoiceData['departamentNumberDisplay'] ?? $invoiceData['departament']->number)).
+            str_replace([' ', '/'], '-', (string) ($invoiceData['unitNumberDisplay'] ?? $invoiceData['unit']->number)).
             '-'.strtolower($invoiceData['monthLabel']).
             '-'.$invoiceData['year'].'.pdf';
 
@@ -217,7 +217,7 @@ class BillInvoiceController extends Controller
         }
 
         $quotas = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'responsiblePivot.user',
             'waterReading',
         ])->whereIn('id', $quotaIds)->get();
@@ -271,11 +271,11 @@ class BillInvoiceController extends Controller
             return true;
         }
 
-        if ((int) ($quota->departament->user_id ?? 0) === (int) $user->id) {
+        if ((int) ($quota->unit->user_id ?? 0) === (int) $user->id) {
             return true;
         }
 
-        return $quota->peoples_x_departments_id
+        return $quota->unit_tenant_id
             && (int) ($quota->responsiblePivot?->user_id ?? 0) === (int) $user->id;
     }
 
@@ -287,7 +287,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -322,7 +322,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -353,7 +353,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -370,7 +370,7 @@ class BillInvoiceController extends Controller
             return $this->returnFail(403, 'El recibo solo está disponible para cuotas pagadas');
         }
 
-        $owner = $quota->departament->owner;
+        $owner = $quota->unit->owner;
         if (! $owner || ! $owner->email) {
             return $this->returnFail(422, 'El propietario no tiene un correo electrónico registrado');
         }
@@ -401,7 +401,7 @@ class BillInvoiceController extends Controller
         }
 
         $quotas = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -423,10 +423,10 @@ class BillInvoiceController extends Controller
         $failedEmails = [];
 
         foreach ($quotas as $quota) {
-            $owner = $quota->departament->owner;
+            $owner = $quota->unit->owner;
             if (! $owner || ! $owner->email) {
                 $failedCount++;
-                $failedEmails[] = $quota->departament->number.' (sin email)';
+                $failedEmails[] = $quota->unit->number.' (sin email)';
 
                 continue;
             }
@@ -441,7 +441,7 @@ class BillInvoiceController extends Controller
                 $sentCount++;
             } catch (\Exception $e) {
                 $failedCount++;
-                $failedEmails[] = $quota->departament->number.' ('.$owner->email.')';
+                $failedEmails[] = $quota->unit->number.' ('.$owner->email.')';
             }
         }
 
@@ -461,7 +461,7 @@ class BillInvoiceController extends Controller
         }
 
         $quota = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -480,7 +480,7 @@ class BillInvoiceController extends Controller
             return $this->returnSuccess(200, [
                 'message' => 'Recibo enviado exitosamente',
                 'quota_id' => $quota->id,
-                'owner_email' => $quota->departament->owner->email ?? 'N/A',
+                'owner_email' => $quota->unit->owner->email ?? 'N/A',
             ]);
         }
 
@@ -495,7 +495,7 @@ class BillInvoiceController extends Controller
         }
 
         $quotas = Quota::with([
-            'departament.owner',
+            'unit.owner',
             'waterReading',
             'pays' => function ($query) {
                 $query->where('status', 2)
@@ -510,9 +510,9 @@ class BillInvoiceController extends Controller
             ->map(function ($quota) {
                 return [
                     'id' => $quota->id,
-                    'department_number' => $quota->departament->number,
-                    'owner_name' => $quota->departament->owner->name ?? 'N/A',
-                    'owner_email' => $quota->departament->owner->email ?? 'N/A',
+                    'unit_number' => $quota->unit->number,
+                    'owner_name' => $quota->unit->owner->name ?? 'N/A',
+                    'owner_email' => $quota->unit->owner->email ?? 'N/A',
                     'month' => $quota->month,
                     'month_label' => $quota->month_label,
                     'amount' => $quota->amount,

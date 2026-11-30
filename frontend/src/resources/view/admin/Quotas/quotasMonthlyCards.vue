@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useQuotaStore } from '@/services/store/quota.store'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import appIcons from '@/assets/icons'
@@ -19,7 +19,7 @@ const MONTH_LABELS = [
 const route = useRoute()
 const router = useRouter()
 const quotaStore = useQuotaStore()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 
 const loading = ref(true)
 const cards = ref([])
@@ -28,12 +28,12 @@ const monthFilter = ref('all')
 
 const isAdmin = computed(() => route.path.startsWith('/admin'))
 
-const departamentId = computed(() => {
-  const id = Number(route.query.departament_id)
+const unitId = computed(() => {
+  const id = Number(route.query.unit_id)
   return Number.isInteger(id) && id > 0 ? id : null
 })
 
-const departamentNumber = computed(() => route.query.number ?? null)
+const unitNumber = computed(() => route.query.number ?? null)
 
 const ownerId = computed(() => {
   const id = Number(route.query.user_id)
@@ -44,7 +44,7 @@ const ownerId = computed(() => {
 // propietario (los montos totales de cada card incluyen todas sus unidades).
 const scopeDeptIds = ref([])
 
-const isAdminWithoutDept = computed(() => isAdmin.value && !departamentId.value)
+const isAdminWithoutDept = computed(() => isAdmin.value && !unitId.value)
 
 const monthOptions = [
   { label: 'Todos', value: 'all' },
@@ -140,7 +140,7 @@ const normalizeClientGroups = (groups) => {
 
     for (const detail of details) {
       card.units_count += 1
-      const ownerId = detail?.departament?.owner?.id ?? detail?.departament?.user_id
+      const ownerId = detail?.unit?.owner?.id ?? detail?.unit?.user_id
       if (ownerId) ownerIds.add(ownerId)
 
       if (!card.water_quota_id && detail.water_reading_id) {
@@ -180,23 +180,23 @@ const loadData = async () => {
   loading.value = true
   try {
     if (isAdmin.value) {
-      if (!departamentId.value) {
+      if (!unitId.value) {
         cards.value = []
         return
       }
       // Alcance: todas las unidades del propietario de la unidad elegida
       // (si el link no trae user_id, se queda solo con la unidad).
-      let ids = [departamentId.value]
+      let ids = [unitId.value]
       if (ownerId.value) {
         try {
           // Solo unidades que posee (DEP, EST, DPO, LAV), sin inquilinos.
-          const res = await apartmentStore.getDepartmentsByOwner(ownerId.value, { ownedOnly: true })
+          const res = await unitStore.getUnitsByOwner(ownerId.value, { ownedOnly: true })
           const depts = res.data || []
           if (depts.length) ids = depts.map(d => d.id).filter(Boolean)
         } catch {}
       }
       scopeDeptIds.value = ids
-      const res = await quotaStore.getAdminMonthlySummary({ departament_ids: ids })
+      const res = await quotaStore.getAdminMonthlySummary({ unit_ids: ids })
       if (res.code !== 200) throw res
       cards.value = res.data || []
     } else {
@@ -227,7 +227,7 @@ const goToMonth = (card) => {
       params: { month: String(card.month) },
       query: {
         year: String(card.year),
-        ...(scopeDeptIds.value.length ? { departament_ids: scopeDeptIds.value.join(',') } : {}),
+        ...(scopeDeptIds.value.length ? { unit_ids: scopeDeptIds.value.join(',') } : {}),
       },
     })
     return
@@ -263,9 +263,9 @@ onMounted(() => {
 
       <div v-else class="px-4 pt-2 md:px-28 pb-12">
         <!-- Unidad seleccionada -->
-        <div v-if="departamentNumber !== null" class="flex items-center text-weight-medium q-mb-sm md:px-8">
+        <div v-if="unitNumber !== null" class="flex items-center text-weight-medium q-mb-sm md:px-8">
           <span class="text-subtitle1 text-weight-medium" style="text-transform: uppercase;">
-            Cuotas — Unidad #{{ departamentNumber }}
+            Cuotas — Unidad #{{ unitNumber }}
            
           </span>
         </div>
@@ -350,11 +350,11 @@ onMounted(() => {
             <div v-html="appIcons.mensuality" />
           </div>
           <h3 class="text-lg font-semibold text-gray-900 mb-2">
-            {{ isAdminWithoutDept ? 'Selecciona un departamento' : 'No hay cuotas registradas' }}
+            {{ isAdminWithoutDept ? 'Selecciona una unidad' : 'No hay cuotas registradas' }}
           </h3>
           <p class="text-gray-600 text-center mb-6">
             <template v-if="isAdminWithoutDept">
-              Abre esta vista desde la lista de departamentos para ver las cuotas acumuladas de una unidad.
+              Abre esta vista desde la lista de unidades para ver las cuotas acumuladas de una unidad.
             </template>
             <template v-else-if="cards.length > 0">
               No se encontraron cuotas para el mes/año seleccionado.

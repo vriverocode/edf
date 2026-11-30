@@ -135,20 +135,20 @@ export const useReserveStore = defineStore('Reserve', {
 
       })
     },
-    async getBookingsByDepartment(departamentId) {
+    async getBookingsByUnit(unitId) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw '';
         }
         ApiService.setHeader();
-        ApiService.get('/api/bookings/byDepartment/' + departamentId)
+        ApiService.get('/api/bookings/byDepartment/' + unitId)
           .then(({ data }) => {
             if (data.code != 200) throw data;
 
             resolve(data);
           }).catch(({ response }) => {
             console.error(response)
-            reject(typeof response?.data?.error === 'string' ? response.data.error : 'Error al obtener reservas por departamento');
+            reject(typeof response?.data?.error === 'string' ? response.data.error : 'Error al obtener reservas por unidad');
           });
       })
     },
@@ -368,7 +368,7 @@ export const useReserveStore = defineStore('Reserve', {
         if (filter.per_page) params.set('per_page', String(filter.per_page));
         if (filter.status !== undefined && filter.status !== '') params.set('status', String(filter.status));
         if (filter.area_id) params.set('area_id', String(filter.area_id));
-        if (filter.department_id) params.set('department_id', String(filter.department_id));
+        if (filter.unit_id) params.set('unit_id', String(filter.unit_id));
         if (filter.date_from) params.set('date_from', String(filter.date_from));
         if (filter.date_to) params.set('date_to', String(filter.date_to));
         if (filter.amount_type) params.set('amount_type', String(filter.amount_type));

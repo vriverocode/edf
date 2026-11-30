@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Departament;
-use App\Models\DepartmentCharge;
 use App\Models\MonthlyBills;
 use App\Models\Pay;
 use App\Models\Quota;
 use App\Models\Rol;
+use App\Models\Unit;
+use App\Models\UnitCharge;
 use App\Models\User;
 use App\Services\MonthlyQuotaService;
 use App\Services\QuotaPaymentEligibilityService;
@@ -29,12 +29,12 @@ class QuotaController extends Controller
 
     /**
      * Un usuario ve las cuotas de las unidades que posee y las de las unidades
-     * donde tiene el pivote como responsable del pago (peoples_x_departments_id).
+     * donde tiene el pivote como responsable del pago (unit_tenant_id).
      *
-     * El tercer caso cubre los departamentos con tenant_pays_quota activo donde
+     * El tercer caso cubre las unidades con tenant_pays_quota activo donde
      * el pivote de la cuota aun es NULL: al generarse la cuota antes de que el
      * propietario activara el flag, la columna nunca quedo seteada y el
-     * inquilino veia la lista vacia. Aqui se resuelve por departamento, que es
+     * inquilino veia la lista vacia. Aqui se resuelve por unidad, que es
      * la misma fuente de verdad que usa /api/user para el header.
      */
     private function scopeVisibleToUser(Builder $query, int $userId): Builder
@@ -63,11 +63,11 @@ class QuotaController extends Controller
     }
 
     /**
-     * Lee el filtro departament_ids (acepta departament_ids[]=1 o departament_ids=1).
+     * Lee el filtro unit_ids (acepta unit_ids[]=1 o unit_ids=1).
      */
-    private function departamentIdsFrom(Request $request): array
+    private function unitIdsFrom(Request $request): array
     {
-        $ids = $request->input('departament_ids', []);
+        $ids = $request->input('unit_ids', []);
 
         if (! is_array($ids)) {
             $ids = [$ids];
@@ -104,9 +104,9 @@ class QuotaController extends Controller
     {
         $query = Quota::baseAdminQuery();
 
-        $departamentIds = $this->departamentIdsFrom($request);
-        if ($departamentIds) {
-            $query->whereIn('departament_id', $departamentIds);
+        $unitIds = $this->unitIdsFrom($request);
+        if ($unitIds) {
+            $query->whereIn('unit_id', $unitIds);
         }
 
         if (! $this->isPrivileged($request->user())) {
@@ -124,11 +124,11 @@ class QuotaController extends Controller
             return $denied;
         }
 
-        $departamentIds = $this->departamentIdsFrom($request);
+        $unitIds = $this->unitIdsFrom($request);
 
         $query = Quota::baseAdminQuery();
-        if ($departamentIds) {
-            $query->whereIn('departament_id', $departamentIds);
+        if ($unitIds) {
+            $query->whereIn('unit_id', $unitIds);
         }
         $quotas = $query->get();
 
@@ -140,14 +140,14 @@ class QuotaController extends Controller
 
                 return (int) $quota->month.'_'.$year;
             })
-            ->map(function ($group) use ($departamentIds) {
+            ->map(function ($group) use ($unitIds) {
                 $first = $group->first();
                 $month = (int) $first->month;
                 $year = $first->due_date
                     ? (int) Carbon::parse($first->due_date)->year
                     : (int) now()->year;
                 $aggregates = Quota::aggregateMonthlySummary($group);
-                $pendingCount = Quota::countPendingQuotaPaymentsForMonth($month, $year, $departamentIds);
+                $pendingCount = Quota::countPendingQuotaPaymentsForMonth($month, $year, $unitIds);
 
                 return array_merge([
                     'month' => $month,
@@ -190,7 +190,7 @@ class QuotaController extends Controller
         $ownerSearch = $request->query('owner_search');
         if ($ownerSearch) {
             $query->where(function ($q) use ($ownerSearch) {
-                $q->whereHas('departament.owner', function ($q2) use ($ownerSearch) {
+                $q->whereHas('unit.owner', function ($q2) use ($ownerSearch) {
                     $q2->where('name', 'like', "%{$ownerSearch}%");
                 })->orWhereHas('responsiblePivot.user', function ($q3) use ($ownerSearch) {
                     $q3->where('name', 'like', "%{$ownerSearch}%");
@@ -200,7 +200,7 @@ class QuotaController extends Controller
 
         $deptSearch = $request->query('dept_search');
         if ($deptSearch) {
-            $query->whereHas('departament', function ($q) use ($deptSearch) {
+            $query->whereHas('unit', function ($q) use ($deptSearch) {
                 $q->where('number', 'like', "%{$deptSearch}%");
             });
         }
@@ -221,15 +221,15 @@ class QuotaController extends Controller
                     ->orderByDesc('pay_date');
             },
             'pays.payMethod',
-            'departament.owner',
+            'unit.owner',
             'responsiblePivot.user',
             'waterReading',
-            'departmentCharges.expense',
+            'unitCharges.expense',
             'multas.rule',
         ])->orderBy('created_at', 'desc');
 
-        if ($request->filled('departament_ids')) {
-            $quotas->whereIn('departament_id', $request->departament_ids);
+        if ($request->filled('unit_ids')) {
+            $quotas->whereIn('unit_id', $request->unit_ids);
         } else {
             $userQuota = $request->owner ?? $request->user()->id;
 
@@ -304,15 +304,15 @@ class QuotaController extends Controller
      * Un pago puede consolidar cuotas de varias unidades (propietario + inquilino
      * encargado, o varias unidades de una misma persona). Quien no pago el
      * consolidado completo solo ve las cuotas que le corresponden: las suyas o
-     * las que le fueron asignadas via peoples_x_departments_id / tenant_pays_quota.
+     * las que le fueron asignadas via unit_tenant_id / tenant_pays_quota.
      *
-     * El chequeo anterior intersectaba con apartaments(), que solo trae los
-     * departamentos donde user_id = usuario, por lo que un inquilino encargado
+     * El chequeo anterior intersectaba con apartmentUnits(), que solo trae los
+     * unidades donde user_id = usuario, por lo que un inquilino encargado
      * recibia 403 incluso viendo el pago de su propia cuota.
      */
     public function getByPay($payId)
     {
-        $pay = Pay::with(['quotas.departament.owner', 'quotas.waterReading', 'payMethod', 'user'])->find($payId);
+        $pay = Pay::with(['quotas.unit.owner', 'quotas.waterReading', 'payMethod', 'user'])->find($payId);
         if (! $pay) {
             return $this->returnFail(404, 'Pago no encontrado');
         }
@@ -358,7 +358,7 @@ class QuotaController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'departament_id' => ['required', 'integer', 'exists:departaments,id'],
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
             'month' => ['required', 'integer', 'between:1,12'],
             'due_date' => ['required', 'date'],
             'maintenance_amount' => ['nullable', 'numeric', 'min:0'],
@@ -374,7 +374,7 @@ class QuotaController extends Controller
         }
 
         $quota = Quota::create([
-            'departament_id' => $request->departament_id,
+            'unit_id' => $request->unit_id,
             'month' => $request->month,
             'due_date' => $request->due_date,
             'maintenance_amount' => $request->maintenance_amount ?? 0,
@@ -385,11 +385,11 @@ class QuotaController extends Controller
             'status' => $request->status ?? 1,
         ]);
 
-        return $this->returnSuccess(200, $quota->load(['departament.owner']));
+        return $this->returnSuccess(200, $quota->load(['unit.owner']));
     }
 
     /**
-     * Generate quotas for all departments for a given month/year.
+     * Generate quotas for all units for a given month/year.
      */
     public function generate(Request $request)
     {
@@ -419,16 +419,16 @@ class QuotaController extends Controller
             return $this->returnFail(409, "Ya existen {$existingCount} cuotas generadas para {$month}/{$year}. Elimínalas primero si deseas regenerarlas.");
         }
 
-        $departaments = Departament::with('owner')->get();
-        if ($departaments->isEmpty()) {
-            return $this->returnFail(400, 'No hay departamentos registrados');
+        $units = Unit::with('owner')->get();
+        if ($units->isEmpty()) {
+            return $this->returnFail(400, 'No hay unidades registrados');
         }
 
         $created = 0;
         $dueDate = Carbon::create($year, $month, 10)->format('Y-m-d');
 
-        foreach ($departaments as $departament) {
-            $participation = (float) ($departament->participation_percentage ?? 100);
+        foreach ($units as $unit) {
+            $participation = (float) ($unit->participation_percentage ?? 100);
             $maintenanceAmount = $request->maintenance_amount
                 ? round(($request->maintenance_amount * $participation) / 100, 2)
                 : 0;
@@ -439,12 +439,12 @@ class QuotaController extends Controller
                 continue;
             }
 
-            $tenantPivotId = MonthlyQuotaService::findActiveTenantPivotId($departament->id);
-            $tenantPays = $departament->tenant_pays_quota ?? false;
+            $tenantPivotId = MonthlyQuotaService::findActiveTenantPivotId($unit->id);
+            $tenantPays = $unit->tenant_pays_quota ?? false;
 
             Quota::create([
-                'departament_id' => $departament->id,
-                'peoples_x_departments_id' => ($tenantPays && $tenantPivotId) ? $tenantPivotId : null,
+                'unit_id' => $unit->id,
+                'unit_tenant_id' => ($tenantPays && $tenantPivotId) ? $tenantPivotId : null,
                 'month' => $month,
                 'due_date' => $dueDate,
                 'maintenance_amount' => $maintenanceAmount,
@@ -468,9 +468,9 @@ class QuotaController extends Controller
     /**
      * Creación manual masiva de cuotas para las unidades de un usuario.
      *
-     * El admin selecciona usuario, mes y año (globales) y por cada departamento
-     * ingresa monto total, monto de agua y opcionalmente gastos (DepartmentCharge).
-     * Los departamentos que ya tengan cuota en ese periodo se omiten y se reportan.
+     * El admin selecciona usuario, mes y año (globales) y por cada unidad
+     * ingresa monto total, monto de agua y opcionalmente gastos (UnitCharge).
+     * Las unidades que ya tengan cuota en ese periodo se omiten y se reportan.
      */
     public function storeBatch(Request $request): JsonResponse
     {
@@ -482,15 +482,15 @@ class QuotaController extends Controller
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'min:2020'],
-            'departments' => ['required', 'array', 'min:1'],
-            'departments.*.departament_id' => ['required', 'integer', 'exists:departaments,id'],
-            'departments.*.total_amount' => ['required', 'numeric', 'min:0'],
-            'departments.*.water_amount' => ['nullable', 'numeric', 'min:0'],
-            'departments.*.charges' => ['nullable', 'array'],
-            'departments.*.charges.*.id' => ['nullable', 'integer', 'exists:department_charges,id'],
-            'departments.*.charges.*.description' => ['required_without:departments.*.charges.*.id', 'string', 'max:500'],
-            'departments.*.charges.*.total_amount' => ['required_without:departments.*.charges.*.id', 'numeric', 'min:0.01'],
-            'departments.*.charges.*.installments' => ['required_without:departments.*.charges.*.id', 'integer', 'min:1'],
+            'units' => ['required', 'array', 'min:1'],
+            'units.*.unit_id' => ['required', 'integer', 'exists:units,id'],
+            'units.*.total_amount' => ['required', 'numeric', 'min:0'],
+            'units.*.water_amount' => ['nullable', 'numeric', 'min:0'],
+            'units.*.charges' => ['nullable', 'array'],
+            'units.*.charges.*.id' => ['nullable', 'integer', 'exists:unit_charges,id'],
+            'units.*.charges.*.description' => ['required_without:units.*.charges.*.id', 'string', 'max:500'],
+            'units.*.charges.*.total_amount' => ['required_without:units.*.charges.*.id', 'numeric', 'min:0.01'],
+            'units.*.charges.*.installments' => ['required_without:units.*.charges.*.id', 'integer', 'min:1'],
         ]);
 
         if ($validator->fails()) {
@@ -506,31 +506,31 @@ class QuotaController extends Controller
         try {
             DB::beginTransaction();
 
-            foreach ($request->departments as $deptInput) {
-                $departamentId = (int) $deptInput['departament_id'];
+            foreach ($request->units as $deptInput) {
+                $unitId = (int) $deptInput['unit_id'];
                 if ($deptInput['total_amount'] > 0) {
-                    $exists = Quota::where('departament_id', $departamentId)
+                    $exists = Quota::where('unit_id', $unitId)
                         ->where('month', $month)
                         ->where('year', $year)
                         ->exists();
 
                     if ($exists) {
                         $skipped[] = [
-                            'departament_id' => $departamentId,
-                            'number' => Departament::where('id', $departamentId)->value('number'),
+                            'unit_id' => $unitId,
+                            'number' => Unit::where('id', $unitId)->value('number'),
                             'reason' => 'Ya existe una cuota para este periodo',
                         ];
 
                         continue;
                     }
 
-                    $departament = Departament::findOrFail($departamentId);
+                    $unit = Unit::findOrFail($unitId);
 
                     $chargesToLink = [];
                     foreach ($deptInput['charges'] ?? [] as $chargeInput) {
                         if (! empty($chargeInput['id'])) {
-                            $existingCharge = DepartmentCharge::find($chargeInput['id']);
-                            if ($existingCharge && $existingCharge->departament_id == $departamentId) {
+                            $existingCharge = UnitCharge::find($chargeInput['id']);
+                            if ($existingCharge && $existingCharge->unit_id == $unitId) {
                                 $chargesToLink[] = $existingCharge;
                             }
 
@@ -539,8 +539,8 @@ class QuotaController extends Controller
 
                         $monthlyAmount = round($chargeInput['total_amount'] / $chargeInput['installments'], 2);
 
-                        $charge = DepartmentCharge::create([
-                            'departament_id' => $departamentId,
+                        $charge = UnitCharge::create([
+                            'unit_id' => $unitId,
                             'description' => $chargeInput['description'],
                             'total_amount' => $chargeInput['total_amount'],
                             'monthly_amount' => $monthlyAmount,
@@ -561,14 +561,14 @@ class QuotaController extends Controller
                     $maintenanceAmount = round($totalAmount - $waterAmount, 2);
                     $amount = round($totalAmount + $extraAmount, 2);
 
-                    $tenantPivotId = MonthlyQuotaService::findActiveTenantPivotId($departamentId);
-                    $tenantPays = $departament->tenant_pays_quota ?? false;
+                    $tenantPivotId = MonthlyQuotaService::findActiveTenantPivotId($unitId);
+                    $tenantPays = $unit->tenant_pays_quota ?? false;
 
                     $months = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
                     $quota = Quota::create([
-                        'departament_id' => $departamentId,
-                        'peoples_x_departments_id' => ($tenantPays && $tenantPivotId) ? $tenantPivotId : null,
+                        'unit_id' => $unitId,
+                        'unit_tenant_id' => ($tenantPays && $tenantPivotId) ? $tenantPivotId : null,
                         'month' => $month,
                         'year' => $year,
                         'due_date' => Carbon::create($year, $month, 1)->endOfMonth()->format('Y-m-d'),
@@ -576,8 +576,8 @@ class QuotaController extends Controller
                         'water_amount' => $waterAmount,
                         'extra_amount' => $extraAmount,
                         'amount' => $amount,
-                        'number' => 'A'.substr($departament->number, -3).'-'.$month.rand(1000, 9999),
-                        'type' => $departament->type == 1 ? 1 : 2,
+                        'number' => 'A'.substr($unit->number, -3).'-'.$month.rand(1000, 9999),
+                        'type' => $unit->type == 1 ? 1 : 2,
                         'description' => 'Cuota manual: '.$months[$month].' - '.$year,
                         'status' => 1,
                     ]);
@@ -589,7 +589,7 @@ class QuotaController extends Controller
                             continue;
                         }
                         DB::table('charge_quota')->updateOrInsert(
-                            ['department_charge_id' => $charge->id, 'quota_id' => $quota->id],
+                            ['unit_charge_id' => $charge->id, 'quota_id' => $quota->id],
                             ['installment_number' => $monthIndex]
                         );
                     }
@@ -618,17 +618,17 @@ class QuotaController extends Controller
     {
         return [
             'id' => $item->id,
-            'departament_id' => $item->departament_id,
-            'number' => $item->departament?->number,
-            'type' => $item->departament?->type,
-            'type_short' => match ((int) ($item->departament?->type)) {
+            'unit_id' => $item->unit_id,
+            'number' => $item->unit?->number,
+            'type' => $item->unit?->type,
+            'type_short' => match ((int) ($item->unit?->type)) {
                 1 => 'DPT',
                 2 => 'EST',
                 3 => 'DPO',
                 4 => 'LAV',
                 default => 'UNI',
             },
-            'type_label' => $item->departament?->type_label,
+            'type_label' => $item->unit?->type_label,
             'maintenance_amount' => (float) $item->maintenance_amount,
             'water_amount' => (float) $item->water_amount,
             'extra_amount' => (float) $item->extra_amount,
@@ -636,7 +636,7 @@ class QuotaController extends Controller
             'status' => $item->status,
             'status_label' => $item->status_label,
             'status_color' => $item->status_color,
-            'participation_percentage' => $item->departament?->participation_percentage,
+            'participation_percentage' => $item->unit?->participation_percentage,
             'has_water_reading' => (bool) $item->water_reading_id,
             'water_reading_id' => $item->water_reading_id,
             'waterReading' => $item->waterReading,
@@ -667,13 +667,13 @@ class QuotaController extends Controller
     public function show(Request $request, string $id)
     {
         // findQuotaForAuthUser ya cubre a los propietarios, al responsable del
-        // pago (peoples_x_departments_id) y al inquilino responsable del departamento.
+        // pago (unit_tenant_id) y al inquilino responsable dla unidad.
         // El chequeo anterior basado en $user->units() solo cubria unidades
         // propias, por lo que un inquilino responsable recibia 403.
         $quota = $this->findQuotaForAuthUser($id, $request);
 
         $quota->load([
-            'departament.owner',
+            'unit.owner',
             'pays' => function ($query) {
                 $query->where('status', '!=', 0)
                     ->orderByRaw('FIELD(pays.status, 1, 2, 6, 5, 4, 3)')
@@ -682,7 +682,7 @@ class QuotaController extends Controller
             'pays.payMethod',
             'responsiblePivot.user',
             'waterReading',
-            'departmentCharges.expense',
+            'unitCharges.expense',
             'multas.rule',
         ]);
 
@@ -696,7 +696,7 @@ class QuotaController extends Controller
             ->first();
 
         $data = $quota->toArray();
-        $data['maintenance_participation_percentage'] = $quota->departament?->participation_percentage;
+        $data['maintenance_participation_percentage'] = $quota->unit?->participation_percentage;
         $data['maintenance_budget_total'] = $monthlyBill?->total_maintenance_budget;
 
         $selectedQuotaIds = $this->quotaIdsFrom($request);
@@ -714,8 +714,8 @@ class QuotaController extends Controller
 
             $selectedQuery = Quota::query()
                 ->with([
-                    'departament:id,number,type,area,participation_percentage,tenant_pays_quota',
-                    'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price',
+                    'unit:id,number,type,area,participation_percentage,tenant_pays_quota',
+                    'waterReading:id,unit_id,month,year,previous_reading,current_reading,m3_price',
                     'multas.rule',
                 ])
                 ->whereIn('id', $selectedQuotaIds)
@@ -743,7 +743,7 @@ class QuotaController extends Controller
             }
 
             $responsibleUnits = $selectedQuotas
-                ->map(fn (Quota $item) => $item->departament)
+                ->map(fn (Quota $item) => $item->unit)
                 ->filter()
                 ->unique('id')
                 ->sortBy([
@@ -756,13 +756,13 @@ class QuotaController extends Controller
                 ->map(fn (Quota $item) => $this->formatUnitQuota($item, (int) $quota->id))
                 ->values();
         } else {
-            $tenantPays = (bool) ($quota->departament?->tenant_pays_quota);
+            $tenantPays = (bool) ($quota->unit?->tenant_pays_quota);
             $responsibleUserId = ($tenantPays && $quota->responsiblePivot?->user_id)
                 ? $quota->responsiblePivot->user_id
-                : $quota->departament?->user_id;
+                : $quota->unit?->user_id;
 
             if ($responsibleUserId) {
-                $responsibleUnits = Departament::query()
+                $responsibleUnits = Unit::query()
                     ->where('user_id', $responsibleUserId)
                     ->orderBy('type')
                     ->orderBy('number')
@@ -772,11 +772,11 @@ class QuotaController extends Controller
             if ($responsibleUnits->isNotEmpty()) {
                 $unitQuotas = Quota::query()
                     ->with([
-                        'departament:id,number,type,participation_percentage,tenant_pays_quota',
-                        'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price',
+                        'unit:id,number,type,participation_percentage,tenant_pays_quota',
+                        'waterReading:id,unit_id,month,year,previous_reading,current_reading,m3_price',
                         'multas.rule',
                     ])
-                    ->whereIn('departament_id', $responsibleUnits->pluck('id'))
+                    ->whereIn('unit_id', $responsibleUnits->pluck('id'))
                     ->where('month', $month)
                     ->where(function ($q) use ($year) {
                         $q->where('year', $year)
@@ -796,10 +796,10 @@ class QuotaController extends Controller
         $data['unit_quotas_total'] = round((float) $unitQuotas->sum('amount'), 2);
 
         $data['owner_profile'] = [
-            'name' => $quota->departament?->owner?->name,
-            'document' => $quota->departament?->owner?->dni,
-            'email' => $quota->departament?->owner?->email,
-            'type_label' => $quota->departament?->type_label,
+            'name' => $quota->unit?->owner?->name,
+            'document' => $quota->unit?->owner?->dni,
+            'email' => $quota->unit?->owner?->email,
+            'type_label' => $quota->unit?->type_label,
         ];
 
         $expenses = $monthlyBill
@@ -888,8 +888,8 @@ class QuotaController extends Controller
             if ($otherIds) {
                 $consolidatedQuotas = Quota::query()
                     ->with([
-                        'departament:id,number,type,participation_percentage',
-                        'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price',
+                        'unit:id,number,type,participation_percentage',
+                        'waterReading:id,unit_id,month,year,previous_reading,current_reading,m3_price',
                     ])
                     ->whereIn('id', $otherIds)
                     ->get();
@@ -973,8 +973,8 @@ class QuotaController extends Controller
     {
         $quota = $this->findQuotaForAuthUser($id, $request)
             ->load([
-                'waterReading:id,departament_id,month,year,previous_reading,current_reading,m3_price,photo,created_at',
-                'departament:id,number,participation_percentage,user_id',
+                'waterReading:id,unit_id,month,year,previous_reading,current_reading,m3_price,photo,created_at',
+                'unit:id,number,participation_percentage,user_id',
             ]);
 
         if (! $quota->waterReading) {
@@ -991,7 +991,7 @@ class QuotaController extends Controller
             'water_reading_id' => $quota->water_reading_id,
             'month' => $quota->waterReading->month,
             'year' => $quota->waterReading->year,
-            'departament' => $quota->departament,
+            'unit' => $quota->unit,
             'previous_reading' => $quota->waterReading->previous_reading,
             'current_reading' => $quota->waterReading->current_reading,
             'water_consumption_m3' => round($consumptionM3, 2),
@@ -1006,7 +1006,7 @@ class QuotaController extends Controller
     {
         $quota = $this->findQuotaForAuthUser($id, $request)
             ->load([
-                'departament:id,number,participation_percentage,user_id',
+                'unit:id,number,participation_percentage,user_id',
                 'waterReading:id,month,year',
             ]);
 
@@ -1032,9 +1032,9 @@ class QuotaController extends Controller
             'monthly_bill_id' => $monthlyBill?->id,
             'month' => $month,
             'year' => $year,
-            'departament' => $quota->departament,
+            'unit' => $quota->unit,
             'maintenance_amount' => $quota->maintenance_amount,
-            'maintenance_participation_percentage' => $quota->departament?->participation_percentage,
+            'maintenance_participation_percentage' => $quota->unit?->participation_percentage,
             'maintenance_budget_total' => $monthlyBill?->total_maintenance_budget,
         ]);
     }
@@ -1049,7 +1049,7 @@ class QuotaController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'departament_id' => ['nullable', 'integer', 'exists:departaments,id'],
+            'unit_id' => ['nullable', 'integer', 'exists:units,id'],
             'month' => ['nullable', 'integer', 'between:1,12'],
             'due_date' => ['nullable', 'date'],
             'maintenance_amount' => ['nullable', 'numeric', 'min:0'],
@@ -1065,7 +1065,7 @@ class QuotaController extends Controller
         }
 
         $data = $request->only([
-            'departament_id', 'month', 'due_date',
+            'unit_id', 'month', 'due_date',
             'maintenance_amount', 'water_amount', 'amount',
             'type', 'description', 'status',
         ]);
@@ -1073,7 +1073,7 @@ class QuotaController extends Controller
 
         $quota->update($data);
 
-        return $this->returnSuccess(200, $quota->fresh()->load(['departament.owner']));
+        return $this->returnSuccess(200, $quota->fresh()->load(['unit.owner']));
     }
 
     /**

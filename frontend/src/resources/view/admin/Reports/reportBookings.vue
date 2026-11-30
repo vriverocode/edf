@@ -421,7 +421,7 @@ onMounted(() => {
               {{ row.comun_area?.name || '—' }}
             </div>
             <div class="repbok-cell" data-title="Dpto">
-              {{ row.departament?.number || '—' }}
+              {{ row.unit?.number || '—' }}
             </div>
             <div class="repbok-cell" data-title="Fec. Registro">
               {{ row.created_at ? moment(row.created_at).format('DD/MM/YYYY') : '—' }}
@@ -430,7 +430,7 @@ onMounted(() => {
               {{ row.user?.name || '—' }}
             </div>
             <div class="repbok-cell" data-title="Tipo">
-              {{ row.departament?.rent_type_label || '—' }}
+              {{ row.unit?.rent_type_label || '—' }}
             </div>
             <div class="repbok-cell" data-title="Cod Pago">
               {{ row.booking_number || '—' }}

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Mail\BillInvoiceMail;
-use App\Models\Departament;
 use App\Models\MonthlyBills;
 use App\Models\Pay;
 use App\Models\PayMethod;
 use App\Models\Quota;
+use App\Models\Unit;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -37,7 +37,7 @@ class BillInvoiceService
     {
         try {
             $quota->load([
-                'departament.owner',
+                'unit.owner',
                 'responsiblePivot.user',
                 'waterReading',
                 'pays' => function ($query) {
@@ -47,7 +47,7 @@ class BillInvoiceService
                 },
             ]);
 
-            $recipient = $quota->responsiblePivot?->user ?? $quota->departament->owner;
+            $recipient = $quota->responsiblePivot?->user ?? $quota->unit->owner;
             if (! $recipient || ! $recipient->email) {
                 Log::warning("BillInvoiceService: Recipient not found or no email for quota {$quota->id}");
 
@@ -101,8 +101,8 @@ class BillInvoiceService
         $quotas = $allQuotas && $allQuotas->isNotEmpty()
             ? $allQuotas
             : $quota->newCollection([$quota]);
-        $departament = $quota->departament;
-        $owner = $departament->owner;
+        $unit = $quota->unit;
+        $owner = $unit->owner;
         $responsiblePivot = $quota->responsiblePivot;
         $responsibleUser = $responsiblePivot?->user;
         $waterReading = $quota->waterReading;
@@ -116,7 +116,7 @@ class BillInvoiceService
 
         // Multas vinculadas a las cuotas del recibo. Se listan por unidad y
         // cuota (installment_number) para que el desglose del PDF cuadre con
-        // el total, ya que `extra_amount` suma cargos de departamento + multas.
+        // el total, ya que `extra_amount` suma cargos de unidad + multas.
         $quotas->loadMissing('multas.rule');
 
         $multaItems = [];
@@ -126,7 +126,7 @@ class BillInvoiceService
                     'id' => $multa->id,
                     'description' => $multa->description,
                     'rule_code' => $multa->rule?->code,
-                    'number' => $currentQuota->departament?->number,
+                    'number' => $currentQuota->unit?->number,
                     'installment_number' => (int) ($multa->pivot?->installment_number ?? 0),
                     'installments' => (int) ($multa->installments ?? 1),
                     'amount' => (float) $multa->monthly_amount,
@@ -146,7 +146,7 @@ class BillInvoiceService
             $totalAmount - $maintenanceAmount - $waterAmount - $multasAmount
         ), 2);
 
-        // Construir listado de lecturas de agua individuales por cada cuota/departamento
+        // Construir listado de lecturas de agua individuales por cada cuota/unidad
         $waterReadings = $this->formatWaterReadingList($quotas);
         $waterConsumption = 0;
         $waterPricePerM3 = 0;
@@ -176,20 +176,20 @@ class BillInvoiceService
 
         // Si se especificaron cuotas acumuladas/seleccionadas, mostrar SOLAMENTE las unidades de esas cuotas
         if ($allQuotas && $allQuotas->isNotEmpty()) {
-            $units = $allQuotas->map(fn ($q) => $q->departament)->filter()->unique('id')->values();
+            $units = $allQuotas->map(fn ($q) => $q->unit)->filter()->unique('id')->values();
         } else {
-            $units = Departament::where('user_id', $owner->id ?? 0)->get();
+            $units = Unit::where('user_id', $owner->id ?? 0)->get();
         }
         $totalArea = $units->sum('area');
         $totalParticipation = $units->sum('participation_percentage');
 
         $deptNumbers = $units->pluck('number')->filter()->implode(', ');
-        $departamentNumberDisplay = $deptNumbers ?: $departament->number;
+        $unitNumberDisplay = $deptNumbers ?: $unit->number;
 
         $pays = $quota->pays;
 
-        // Buscar las últimas 5 cuotas anteriores a esta para el mismo departamento (o responsable)
-        $previousQuotas = Quota::where('departament_id', $departament->id)
+        // Buscar las últimas 5 cuotas anteriores a esta para el mismo unidad (o responsable)
+        $previousQuotas = Quota::where('unit_id', $unit->id)
             ->where(function ($q) use ($year, $month) {
                 $q->where(function ($sub) use ($year) {
                     $sub->where(function ($yQuery) use ($year) {
@@ -248,7 +248,7 @@ class BillInvoiceService
             }
         }
 
-        $initialBalance = Quota::where('departament_id', $departament->id)
+        $initialBalance = Quota::where('unit_id', $unit->id)
             ->whereIn('status', [1, 4])
             ->where('id', '!=', $quota->id)
             ->sum('amount');
@@ -260,7 +260,7 @@ class BillInvoiceService
             ->whereYear('pay_date', now()->year)
             ->sum('amount');
 
-        $overdueQuotas = Quota::where('departament_id', $departament->id)
+        $overdueQuotas = Quota::where('unit_id', $unit->id)
             ->where('status', 4)
             ->count();
 
@@ -291,7 +291,7 @@ class BillInvoiceService
 
         return [
             'quota' => $quota,
-            'departament' => $departament,
+            'unit' => $unit,
             'owner' => $owner,
             'waterReading' => $waterReading,
             'waterReadingPhotoUrl' => $singlePhotoPaths['url'],
@@ -329,8 +329,8 @@ class BillInvoiceService
             'monthlyBill' => $monthlyBill,
             'expenses' => $expenses,
             'totalExpenses' => $totalExpenses,
-            'departamentNumberDisplay' => $departamentNumberDisplay,
-            'depositCode' => $departament->code_pay ?? '-',
+            'unitNumberDisplay' => $unitNumberDisplay,
+            'depositCode' => $unit->code_pay ?? '-',
             'receiptNumber' => '001 - '.str_pad((string) $quota->id, 6, '0', STR_PAD_LEFT),
             'totalMaintenanceBudget' => (float) ($monthlyBill->total_maintenance_budget ?? 0),
         ];
@@ -343,13 +343,13 @@ class BillInvoiceService
     public function buildStatementData(Quota $quota): array
     {
         $quota->loadMissing([
-            'departament.owner',
+            'unit.owner',
             'responsiblePivot.user',
             'waterReading',
         ]);
 
-        $departament = $quota->departament;
-        $owner = $departament?->owner;
+        $unit = $quota->unit;
+        $owner = $unit?->owner;
         $responsible = $quota->responsiblePivot?->user;
         $waterReading = $quota->waterReading;
 
@@ -390,7 +390,7 @@ class BillInvoiceService
 
         return [
             'quota' => $quota,
-            'departament' => $departament,
+            'unit' => $unit,
             'owner' => $owner,
             'responsible' => $responsible,
             'is_tenant' => $quota->isTenantResponsible(),
@@ -417,13 +417,13 @@ class BillInvoiceService
     public function buildReceiptData(Quota $quota): array
     {
         $quota->load([
-            'departament.owner',
+            'unit.owner',
             'responsiblePivot.user',
             'waterReading',
         ]);
 
-        $departament = $quota->departament;
-        $owner = $departament->owner;
+        $unit = $quota->unit;
+        $owner = $unit->owner;
         $waterReading = $quota->waterReading;
 
         $month = (int) $quota->month;
@@ -451,7 +451,7 @@ class BillInvoiceService
             : collect();
         $totalExpenses = $expenses->sum('amount');
 
-        $units = Departament::where('user_id', $owner->id ?? 0)->get();
+        $units = Unit::where('user_id', $owner->id ?? 0)->get();
         $totalParticipation = $units->where('tenant_pays_quota', false)->sum('participation_percentage');
 
         $emissionDate = now()->format('d/m/Y');
@@ -459,7 +459,7 @@ class BillInvoiceService
             ? Carbon::parse($quota->due_date)->format('d/m/Y')
             : now()->addDays(15)->format('d/m/Y');
 
-        $initialBalance = Quota::where('departament_id', $departament->id)
+        $initialBalance = Quota::where('unit_id', $unit->id)
             ->whereIn('status', [1, 4])
             ->where('id', '!=', $quota->id)
             ->sum('amount');
@@ -473,7 +473,7 @@ class BillInvoiceService
 
         return [
             'quota' => $quota,
-            'departament' => $departament,
+            'unit' => $unit,
             'owner' => $owner,
             'waterReading' => $waterReading,
             'monthLabel' => self::MONTH_NAMES[$month],
@@ -569,7 +569,7 @@ class BillInvoiceService
                 $photoPaths = $this->resolvePhotoPaths($photoRaw);
 
                 return [
-                    'departament_number' => $q->departament?->number ?? '',
+                    'unit_number' => $q->unit?->number ?? '',
                     'previous_reading' => $prev,
                     'current_reading' => $curr,
                     'consumption' => $consumption,

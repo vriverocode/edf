@@ -3,16 +3,16 @@
 import { onMounted, ref, watch } from 'vue';
 import { Notify } from 'quasar'
 import { useUserStore } from '@/services/store/users.store';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import phoneNumberInput from '@/components/layout/phoneNumberInput.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter()
 const userStore = useUserStore()
-const apartmentStore = useApartmentStore()
-const apartmentsOptions = ref([])
-const hasNoApartments = ref(false)
-const hasSingleApartment = ref(false)
-const deptosWithInquilino = ref(new Set())
+const unitStore = useUnitStore()
+const unitsOptions = ref([])
+const hasNoUnits = ref(false)
+const hasSingleUnit = ref(false)
+const unitsWithTenant = ref(new Set())
 const tipoResidentOptions = ref([
     {
         id: '',
@@ -32,31 +32,31 @@ const tipoResidentOptions = ref([
     },
 ])
 
-const getApartmentsByUser = () => {
-    apartmentStore.getApartmentByUser()
+const getUnitsByUser = () => {
+    unitStore.getUnitByUser()
         .then((response) => {
-            const apartments = (response.data || []).filter(a => a.type == 1)
-            hasNoApartments.value = apartments.length === 0
-            hasSingleApartment.value = apartments.length === 1
+            const units = (response.data || []).filter(a => a.type == 1)
+            hasNoUnits.value = units.length === 0
+            hasSingleUnit.value = units.length === 1
 
-            if (apartments.length === 0) {
-                apartmentsOptions.value = []
+            if (units.length === 0) {
+                unitsOptions.value = []
                 return
             }
 
-            if (apartments.length === 1) {
-                formData.value.apartment = apartments[0]
+            if (units.length === 1) {
+                formData.value.unit = units[0]
                 return
             }
 
-            apartmentsOptions.value = [
-                { id: 0, number: 'Selecciona un departamento', area: null },
-                ...apartments
+            unitsOptions.value = [
+                { id: 0, number: 'Selecciona una unidad', area: null },
+                ...units
             ]
         })
         .catch(() => {
-            hasNoApartments.value = true
-            apartmentsOptions.value = []
+            hasNoUnits.value = true
+            unitsOptions.value = []
         })
 }
 
@@ -65,7 +65,7 @@ const getInquilinosByUser = () => {
         .then((response) => {
             const residents = response.data || []
             const inquilinos = residents.filter(r => r.type === 3)
-            deptosWithInquilino.value = new Set(inquilinos.map(r => r.departament?.id))
+            unitsWithTenant.value = new Set(inquilinos.map(r => r.unit?.id))
         })
         .catch(() => {})
 }
@@ -86,11 +86,11 @@ const formData = ref({
         id: '',
         title: 'Selecciona el tipo de usuario'
     },
-    apartment: {
+    unit: {
         id: 0,
-        number: 'Selecciona un departamento'
+        number: 'Selecciona una unidad'
     },
-    idApartament: 0,
+    unitId: 0,
     active_time: null,
     parentesco: ''
 })
@@ -149,7 +149,7 @@ const nextStep = () => {
 }
 const createUser = () => {
     loading.value = true
-    formData.value.idApartament = formData.value.apartment?.id
+    formData.value.unitId = formData.value.unit?.id
 
     // Como estamos enviando imágenes, usamos FormData en lugar de un objeto JSON
     const payloadForm = new FormData();
@@ -158,7 +158,7 @@ const createUser = () => {
     payloadForm.append('type', formData.value.type?.id);
     payloadForm.append('name', formData.value.name);
     if (formData.value.email) payloadForm.append('email', formData.value.email);
-    payloadForm.append('idApartament', formData.value.idApartament);
+    payloadForm.append('unitId', formData.value.unitId);
 
     if (formData.value.phone) payloadForm.append('phone', formData.value.phone);
     if (formData.value.username) payloadForm.append('username', formData.value.username);
@@ -200,9 +200,9 @@ const createUser = () => {
 
 const validatorStep = () => {
     if (step.value == 0) {
-        const apartmentId = formData.value.apartment?.id
-        if (!apartmentId || apartmentId === 0) {
-            showNotify('negative', 'Selecciona un departamento')
+        const unitId = formData.value.unit?.id
+        if (!unitId || unitId === 0) {
+            showNotify('negative', 'Selecciona una unidad')
             return false
         }
         if (!formData.value.type?.id) {
@@ -214,8 +214,8 @@ const validatorStep = () => {
         //     showNotify('negative', 'Indica el parentesco')
         //     return false
         // }
-        if (isInquilino() && deptosWithInquilino.value.has(apartmentId)) {
-            showNotify('negative', 'Este departamento ya tiene un inquilino asignado')
+        if (isInquilino() && unitsWithTenant.value.has(unitId)) {
+            showNotify('negative', 'Este unidad ya tiene un inquilino asignado')
             return false
         }
     }
@@ -292,7 +292,7 @@ const validatorStep = () => {
 const autogenerateNameAirbnb = (e) => {
 
     if (e.id == 'airbnb') {
-        formData.value.username = 'Airbnb' + formData.value.apartment.number.slice(-3) + Math.floor(Math.random() * 10000) + 1;
+        formData.value.username = 'Airbnb' + formData.value.unit.number.slice(-3) + Math.floor(Math.random() * 10000) + 1;
     }
 }
 const generateRandomPassword = () => {
@@ -352,7 +352,7 @@ const myLocale = {
 }
 
 onMounted(() => {
-    getApartmentsByUser()
+    getUnitsByUser()
     getInquilinosByUser()
 })
 
@@ -379,26 +379,26 @@ onMounted(() => {
                     </div>
                     <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12">
                         <div class="text-subtitle2 text-bold text-black">
-                            Departamento
+                            Unidad
                         </div>
-                        <q-banner v-if="hasNoApartments" class="rounded-borders q-mt-2 bg-warning">
+                        <q-banner v-if="hasNoUnits" class="rounded-borders q-mt-2 bg-warning">
                             <template v-slot:avatar>
                                 <q-icon name="eva-home-outline" color="warning" />
                             </template>
-                            No tienes departamentos asignados. Contacta al administrador.
+                            No tienes unidades asignados. Contacta al administrador.
                         </q-banner>
-                        <!-- <div v-else-if="hasSingleApartment" class="form__inputsCR mt-2 flex items-center justify-between"
+                        <!-- <div v-else-if="hasSingleUnit" class="form__inputsCR mt-2 flex items-center justify-between"
                             style="padding: 0.5rem 2rem; min-height: 36px;">
                             <div class="text-subtitle1" style="font-weight: 500;">
-                                # {{ formData.apartment.number }}
+                                # {{ formData.unit.number }}
                             </div>
                             <div class="text-positive text-subtitle2">
-                                Tu departamento
+                                Tu unidad
                             </div>
                         </div> -->
                         <q-select v-else borderless dense class="form__inputsCR mt-2"
-                            v-model="formData.apartment" option-value="id" option-label="number"
-                            :options="apartmentsOptions" behavior="menu" :disable="hasSingleApartment" :readonly="hasSingleApartment">
+                            v-model="formData.unit" option-value="id" option-label="number"
+                            :options="unitsOptions" behavior="menu" :disable="hasSingleUnit" :readonly="hasSingleUnit">
                             <template v-slot:option="scope">
                                 <q-item v-bind="scope.itemProps">
                                     <div class="w-full">
@@ -407,7 +407,7 @@ onMounted(() => {
                                                 {{ scope.opt.id != 0 ? '#' : '' }} {{ scope.opt.number }}
                                             </div>
                                             <div v-if="scope.opt.id != 0" class="text-positive text-subtitle2 pl-2">
-                                                Tu departamento
+                                                Tu unidad
                                             </div>
                                         </div>
                                         <div class="text-caption text-grey-6"
@@ -434,7 +434,7 @@ onMounted(() => {
 
                     <div class="col-12 my-2 mt-5 px-2 md:px-12 flex justify-end">
                         <q-btn color="primary " style="border-radius: 0.5rem;" type="submit" :loading="loading"
-                            :disable="hasNoApartments">
+                            :disable="hasNoUnits">
                             <div class="px-10 py-1">
                                 Siguiente
                             </div>

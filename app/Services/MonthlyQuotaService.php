@@ -2,13 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\Departament;
-use App\Models\DepartmentCharge;
 use App\Models\MonthlyBills;
 use App\Models\Multa;
-use App\Models\PeoplesXDepartaments;
 use App\Models\Quota;
 use App\Models\Rol;
+use App\Models\Unit;
+use App\Models\UnitCharge;
+use App\Models\UnitTenant;
 use App\Models\WaterReading;
 use App\Notifications\RealtimeNotification;
 use Carbon\Carbon;
@@ -28,14 +28,14 @@ class MonthlyQuotaService
             return ['generated' => 0, 'skipped' => 0];
         }
 
-        $departaments = $this->getAllDepartamentsId();
-        $departaments->load('peoples.user');
+        $units = $this->getAllUnitsId();
+        $units->load('peoples.user');
 
         $generated = 0;
         $skipped = 0;
 
-        foreach ($departaments as $departament) {
-            if ($this->makeQuotaOfMonth($departament, $month, $year, $budgetConfig)) {
+        foreach ($units as $unit) {
+            if ($this->makeQuotaOfMonth($unit, $month, $year, $budgetConfig)) {
                 $generated++;
             } else {
                 $skipped++;
@@ -45,9 +45,9 @@ class MonthlyQuotaService
         return ['generated' => $generated, 'skipped' => $skipped];
     }
 
-    private function getAllDepartamentsId()
+    private function getAllUnitsId()
     {
-        return Departament::select('id', 'number', 'participation_percentage', 'type')
+        return Unit::select('id', 'number', 'participation_percentage', 'type')
             ->where(fn ($q) => $q->has('owner')->orWhereHas('peoples', fn ($q) => $q->where('type', Rol::INQUILINO)))
             ->get();
     }
@@ -59,19 +59,19 @@ class MonthlyQuotaService
         return $months[$monthIndex];
     }
 
-    private function makeQuotaOfMonth($departament, $month, $year, $budgetConfig): bool
+    private function makeQuotaOfMonth($unit, $month, $year, $budgetConfig): bool
     {
-        if (! $this->checkIfNoPayQuota($departament->id, $month, $year)) {
+        if (! $this->checkIfNoPayQuota($unit->id, $month, $year)) {
             return false;
         }
 
         try {
-            $activeTenantPivot = $this->findActiveTenantPivot($departament);
-            $tenantPays = $departament->tenant_pays_quota ?? false;
+            $activeTenantPivot = $this->findActiveTenantPivot($unit);
+            $tenantPays = $unit->tenant_pays_quota ?? false;
 
-            $maintenanceAmount = (intval($budgetConfig->total_maintenance_budget) * floatval($departament->participation_percentage)) / 100;
+            $maintenanceAmount = (intval($budgetConfig->total_maintenance_budget) * floatval($unit->participation_percentage)) / 100;
 
-            $waterReading = WaterReading::where('departament_id', $departament->id)
+            $waterReading = WaterReading::where('unit_id', $unit->id)
                 ->where('month', $month)
                 ->where('year', $year)
                 ->first();
@@ -85,28 +85,28 @@ class MonthlyQuotaService
                 $waterAmount = max(0, $consumption) * floatval($budgetConfig->water_price_per_m3);
             }
 
-            $extraAmount = $this->getExtraAmountForDepartment($departament->id, $month, $year);
+            $extraAmount = $this->getExtraAmountForUnit($unit->id, $month, $year);
             $totalAmount = $maintenanceAmount + $waterAmount + $extraAmount;
 
             $quota = Quota::create([
-                'departament_id' => $departament->id,
-                'peoples_x_departments_id' => ($tenantPays && $activeTenantPivot) ? $activeTenantPivot->id : null,
+                'unit_id' => $unit->id,
+                'unit_tenant_id' => ($tenantPays && $activeTenantPivot) ? $activeTenantPivot->id : null,
                 'water_reading_id' => $waterReadingId,
                 'maintenance_amount' => $maintenanceAmount,
                 'water_amount' => $waterAmount,
                 'extra_amount' => $extraAmount,
                 'amount' => $totalAmount,
-                'number' => 'A'.substr($departament->number, -3).'-'.$month.rand(1000, 9999),
+                'number' => 'A'.substr($unit->number, -3).'-'.$month.rand(1000, 9999),
                 'month' => $month,
                 'year' => $year,
                 'due_date' => Carbon::create($year, $month, 1)->endOfMonth()->format('Y-m-d'),
-                'type' => $departament->type == 1 ? 1 : 2,
+                'type' => $unit->type == 1 ? 1 : 2,
                 'description' => 'Cuota mensual: '.$this->labelMonth($month).' - '.$year,
                 'status' => 1,
             ]);
 
             if ($quota && $extraAmount > 0) {
-                $this->linkChargesToQuota($departament->id, $quota->id, $month, $year);
+                $this->linkChargesToQuota($unit->id, $quota->id, $month, $year);
             }
 
             if ($quota) {
@@ -115,22 +115,22 @@ class MonthlyQuotaService
 
             return true;
         } catch (Exception $th) {
-            Log::error("Error generando cuota para departamento {$departament->id}: ".$th->getMessage());
+            Log::error("Error generando cuota para unidad {$unit->id}: ".$th->getMessage());
 
             return false;
         }
     }
 
-    private function findActiveTenantPivot($departament): ?PeoplesXDepartaments
+    private function findActiveTenantPivot($unit): ?UnitTenant
     {
-        return $departament->peoples
+        return $unit->peoples
             ->where('type', Rol::INQUILINO)
             ->firstWhere(fn ($p) => $p->user && (int) $p->user->status !== 3 && ! $p->user->trashed());
     }
 
-    public static function findActiveTenantPivotId(int $departamentId): ?int
+    public static function findActiveTenantPivotId(int $unitId): ?int
     {
-        $pivot = PeoplesXDepartaments::where('departament_id', $departamentId)
+        $pivot = UnitTenant::where('unit_id', $unitId)
             ->where('type', Rol::INQUILINO)
             ->whereHas('user', fn ($q) => $q->where('status', '!=', 3)->whereNull('deleted_at'))
             ->first();
@@ -138,9 +138,9 @@ class MonthlyQuotaService
         return $pivot?->id;
     }
 
-    private function checkIfNoPayQuota($departamentId, $month, $year)
+    private function checkIfNoPayQuota($unitId, $month, $year)
     {
-        return ! Quota::where('departament_id', $departamentId)
+        return ! Quota::where('unit_id', $unitId)
             ->where('month', $month)
             ->whereYear('due_date', $year)
             ->exists();
@@ -160,18 +160,18 @@ class MonthlyQuotaService
                 ['quota_id' => $quota->id, 'color' => 'amber-8'],
             );
 
-            $owner = $quota->departament->owner;
+            $owner = $quota->unit->owner;
             if ($owner) {
                 $this->notifyUser(
                     $owner,
-                    'Cuota de tu departamento asignada a inquilino',
-                    "Se generó la cuota de $monthLabel $periodYear para tu departamento {$quota->departament->number}. El inquilino {$activeTenantPivot->user->name} es responsable del pago.",
+                    'Cuota de tu unidad asignada a inquilino',
+                    "Se generó la cuota de $monthLabel $periodYear para tu unidad {$quota->unit->number}. El inquilino {$activeTenantPivot->user->name} es responsable del pago.",
                     '/client/balance/list',
                     ['quota_id' => $quota->id, 'color' => 'amber-8', 'is_informative' => true],
                 );
             }
         } else {
-            $owner = $quota->departament->owner;
+            $owner = $quota->unit->owner;
             if ($owner) {
                 $this->notifyUser(
                     $owner,
@@ -202,14 +202,14 @@ class MonthlyQuotaService
         }
     }
 
-    private function getExtraAmountForDepartment(int $departamentId, int $month, int $year): float
+    private function getExtraAmountForUnit(int $unitId, int $month, int $year): float
     {
-        $chargesExtra = (float) DepartmentCharge::applicableForPeriod($month, $year)
-            ->where('departament_id', $departamentId)
+        $chargesExtra = (float) UnitCharge::applicableForPeriod($month, $year)
+            ->where('unit_id', $unitId)
             ->sum('monthly_amount');
 
         $multas = Multa::applicableForPeriod($month, $year)
-            ->where('departament_id', $departamentId)
+            ->where('unit_id', $unitId)
             ->get();
 
         $multasExtra = (float) $multas->sum(fn ($m) => $m->monthly_amount);
@@ -217,22 +217,22 @@ class MonthlyQuotaService
         return round($chargesExtra + $multasExtra, 2);
     }
 
-    private function linkChargesToQuota(int $departamentId, int $quotaId, int $month, int $year): void
+    private function linkChargesToQuota(int $unitId, int $quotaId, int $month, int $year): void
     {
-        $charges = DepartmentCharge::applicableForPeriod($month, $year)
-            ->where('departament_id', $departamentId)
+        $charges = UnitCharge::applicableForPeriod($month, $year)
+            ->where('unit_id', $unitId)
             ->get();
 
         foreach ($charges as $charge) {
             $monthIndex = ($year * 12 + $month) - ($charge->start_year * 12 + $charge->start_month) + 1;
             DB::table('charge_quota')->updateOrInsert(
-                ['department_charge_id' => $charge->id, 'quota_id' => $quotaId],
+                ['unit_charge_id' => $charge->id, 'quota_id' => $quotaId],
                 ['installment_number' => $monthIndex]
             );
         }
 
         $multas = Multa::applicableForPeriod($month, $year)
-            ->where('departament_id', $departamentId)
+            ->where('unit_id', $unitId)
             ->get();
 
         foreach ($multas as $multa) {

@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import iconsApp from '@/assets/icons/index'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { useAuthStore } from '@//services/store/auth.services';
@@ -18,15 +18,15 @@ const $q = useQuasar()
 const router = useRouter()
 const loaginSwitch = ref(false)
 const { user } = storeToRefs(useAuthStore())
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const ready = ref(false)
-const apartments = ref([])
+const units = ref([])
 const updatingId = ref(null)
 
-const getApartaments = () => {
-  apartmentStore.getApartmentByUser()
+const getUnits = () => {
+  unitStore.getUnitByUser()
     .then((data) => {
-      apartments.value = setToggleValue(data.data)
+      units.value = setToggleValue(data.data)
     })
     .catch((response) => {
 
@@ -36,12 +36,12 @@ const getApartaments = () => {
     })
 }
 
-const toggleTenantPaysQuota = async (apartment) => {
+const toggleTenantPaysQuota = async (unit) => {
   loaginSwitch.value = true
-  apartmentStore.toggleTenantPaysQuota(apartment.id)
+  unitStore.toggleTenantPaysQuota(unit.id)
   .then((response) => { 
-    apartment.tenant_pays_quota = response.data.tenant_pays_quota
-    showNotify('positive', apartment.tenant_pays_quota
+    unit.tenant_pays_quota = response.data.tenant_pays_quota
+    showNotify('positive', unit.tenant_pays_quota
       ? 'El inquilino será responsable del pago'
       : 'El propietario será responsable del pago')
   }).catch((e)=>{
@@ -51,12 +51,12 @@ const toggleTenantPaysQuota = async (apartment) => {
     loaginSwitch.value = false
   })
 }
-const setToggleValue = (apartmentsToFormat) => {
-  apartmentsToFormat.forEach(apartment => {
-    apartment.toggleTenant = apartment.tenant_pays_quota ? true:false
+const setToggleValue = (unitsToFormat) => {
+  unitsToFormat.forEach(unit => {
+    unit.toggleTenant = unit.tenant_pays_quota ? true:false
   });
 
-  return apartmentsToFormat
+  return unitsToFormat
 }
 const showNotify = (type, message) => {
   $q.notify({
@@ -66,23 +66,23 @@ const showNotify = (type, message) => {
     color: type === 'negative' ? 'red' : 'green',
   })
 }
-const hasTenant = (apartment) => {
-  const tenant = apartment.peoples.find(people => people.type === 3)
+const hasTenant = (unit) => {
+  const tenant = unit.peoples.find(people => people.type === 3)
   return tenant
 }
 const expanded = ref(false)
 const showPick = (id) => {
-  console.error('Pick apartment:' + id)
+  console.error('Pick unit:' + id)
 }
 const internalNumber = (number) => {
   let splitNumber = number.split("-")
   return splitNumber[1]
 }
-const goToMonthlyCards = (apartment) => {
-  router.push(`/client/quotas/months?departament_id=${apartment.id}&number=${apartment.number}`)
+const goToMonthlyCards = (unit) => {
+  router.push(`/client/quotas/months?unit_id=${unit.id}&number=${unit.number}`)
 }
 onMounted(() => {
-  getApartaments()
+  getUnits()
 });
 </script>
 
@@ -98,8 +98,8 @@ onMounted(() => {
 
       <!-- Content -->
       <div v-else class="px-4 py-6 md:px-28">
-        <div v-if="apartments.length > 0" class="space-y-3 md:px-12">
-          <q-expansion-item v-for="apartment in apartments" :key="apartment.id" class="aparmentExpand">
+        <div v-if="units.length > 0" class="space-y-3 md:px-12">
+          <q-expansion-item v-for="unit in units" :key="unit.id" class="unitExpand">
             <template v-slot:header>
               <q-item-section
                 class="bg-white rounded-xl w-full shadow-md border border-gray-100 overflow-hidden md:mb-5 "
@@ -110,9 +110,9 @@ onMounted(() => {
                   <!-- Header con nombre y estado -->
                   <div class="flex justify-between items-start pl-1">
                     <!-- Estado badge -->
-                    <span :class="'bg-' + (apartment?.status_color || 'primary')"
-                      class="inline-block px-3 py-2 text-xs font-bold text-white badgeApartment">
-                      {{ apartment?.type_label || '---' }}
+                    <span :class="'bg-' + (unit?.status_color || 'primary')"
+                      class="inline-block px-3 py-2 text-xs font-bold text-white badgeUnit">
+                      {{ unit?.type_label || '---' }}
                     </span>
                   </div>
 
@@ -126,7 +126,7 @@ onMounted(() => {
                     <!-- Detalles de la reserva -->
                     <div class="flex-1 space-y-1">
                       <h3 class="text-lg font-bold text-gray-900 mb-1" style="text-transform: uppercase;">
-                        #{{ apartment.number }}
+                        #{{ unit.number }}
                       </h3>
                       <!-- piso -->
                       <div class="flex items-center text-sm text-gray-700">
@@ -152,7 +152,7 @@ onMounted(() => {
                           </g>
                         </svg>
 
-                        <span class="font-medium"> Piso {{ apartment.floor }}</span>
+                        <span class="font-medium"> Piso {{ unit.floor }}</span>
                       </div>
 
                       <!-- Propietario -->
@@ -168,7 +168,7 @@ onMounted(() => {
                           </g>
                         </svg>
                         <span class="font-medium">
-                          {{ apartment?.owner?.name || 'S/N' }}
+                          {{ unit?.owner?.name || 'S/N' }}
                         </span>
                       </div>
                     </div>
@@ -178,16 +178,16 @@ onMounted(() => {
                 <!-- Sección inferior - Estado de pago -->
                 <div class="py-1 px-3 bg-gray-50">
                   <div class="flex justify-between items-center">
-                    <q-chip :label="(apartment.due_quotas.length > 0 || apartment.pending_amount_quota > 0) ? 'Moroso':'Al día'" 
-                      :color="(apartment.due_quotas.length > 0 || apartment.pending_amount_quota > 0) ? 'warning':'positive'" text-color="white" />
+                    <q-chip :label="(unit.due_quotas.length > 0 || unit.pending_amount_quota > 0) ? 'Moroso':'Al día'" 
+                      :color="(unit.due_quotas.length > 0 || unit.pending_amount_quota > 0) ? 'warning':'positive'" text-color="white" />
                     <div class="flex items-center">
                       <q-btn flat rounded size="sm" class="ml-3" color="primary" icon="eva-file-text-outline"
-                        @click="goToMonthlyCards(apartment)">
+                        @click="goToMonthlyCards(unit)">
                         <q-tooltip class="bg-primary  text-white text-body2" :offset="[10, 10]">
                           Ver cuotas por mes
                         </q-tooltip>
                       </q-btn>
-                      <q-btn flat rounded size="sm" class="ml-3" @click="showPick(apartment.number)">
+                      <q-btn flat rounded size="sm" class="ml-3" @click="showPick(unit.number)">
                         <q-tooltip class="bg-primary  text-white text-body2" :offset="[10, 10]">
                           Ver detalles
                         </q-tooltip>
@@ -202,46 +202,46 @@ onMounted(() => {
             <q-card class="md:px-5 mt-2 shadow-md" style="border-radius: 1rem; box-shadow: #7b7b7b38 0px 5px 10px 0px;">
               <q-card-section>
                 <div class=" text-center text-xl pb-2 text-stone-600 md:text-2xl  font-bold">
-                  Información del departamento
+                  Información dla unidad
                 </div>
                 <div class="row">
                   <div class="col-12 col-md-6">
                     <!-- <div class="flex my-2">
                       <div class="text-black font-medium">Dirección:</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.address }}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.address }}</div>
                     </div> -->
                     <div class="flex my-2">
                       <div class="text-black font-medium">Tipo:</div>
-                      <div class="ml-1 text-black font-medium">{{ 'Departamento' }}</div>
+                      <div class="ml-1 text-black font-medium">{{ 'Unidad' }}</div>
                     </div>
                     <!-- <div class="flex my-2">
                       <div class="text-black font-medium">Nro. interno:</div>
-                      <div class="ml-1 text-black font-medium">{{ internalNumber(apartment.number) }}</div>
+                      <div class="ml-1 text-black font-medium">{{ internalNumber(unit.number) }}</div>
                     </div> -->
                     <div class="flex my-2">
                       <div class="text-black font-medium">Número:</div>
-                      <div class="ml-1 text-black font-medium">{{ internalNumber(apartment.number) }}</div>
+                      <div class="ml-1 text-black font-medium">{{ internalNumber(unit.number) }}</div>
                     </div>
                     <div class="flex my-2">
                       <div class="text-black font-medium">Área ocupada (m²):</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.area }}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.area }}</div>
                     </div>
                     <!-- <div class="flex my-2">
                       <div class="text-black font-medium">Sector / Bloque:</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.block }}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.block }}</div>
                     </div> -->
                     <div class="flex my-2">
                       <div class="text-black font-medium">Propietario:</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.owner.name }}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.owner.name }}</div>
                     </div>
                     <div class="flex my-2">
                       <div class="text-black font-medium">Responsable de la unidad:</div>
-                      <div class="ml-1 text-black font-medium">{{apartment.tenant_pays_quota ? hasTenant(apartment).user.name : apartment.owner.name }}</div>
+                      <div class="ml-1 text-black font-medium">{{unit.tenant_pays_quota ? hasTenant(unit).user.name : unit.owner.name }}</div>
                     </div>
                     
                     <div class="flex my-2">
                       <div class="text-black font-medium">Descripción:</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.description }}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.description }}</div>
                     </div>
                   </div>
                   <div class="col-12 col-md-6">
@@ -259,24 +259,24 @@ onMounted(() => {
                     </div>
                     <div class="flex my-2">
                       <div class="text-black font-medium">Área de terreno (m²):</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.area }}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.area }}</div>
                     </div>
                     <div class="flex my-2">
                       <div class="text-black font-medium">Nro. Piso:</div>
-                      <div class="ml-1 text-black font-medium">{{ apartment.floor}}</div>
+                      <div class="ml-1 text-black font-medium">{{ unit.floor}}</div>
                     </div>
-                    <template v-if="hasTenant(apartment)">
+                    <template v-if="hasTenant(unit)">
                       <div class="flex my-2">
                         <div class="text-black font-medium">Propiedad alquilada:</div>
                         <div class="ml-1 text-black font-medium">Si</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Nombre del inquilino:</div>
-                        <div class="ml-1 text-black font-medium">{{ hasTenant(apartment).user.name }}</div>
+                        <div class="ml-1 text-black font-medium">{{ hasTenant(unit).user.name }}</div>
                       </div>
                     </template>
                   </div>
-                  <div class="col-12 " v-if="hasTenant(apartment)">
+                  <div class="col-12 " v-if="hasTenant(unit)">
                     <div class="row my-3 p-3 bg-gray-50 rounded-lg">
                       <div class="col-12 col-md-6">
                         <div class="text-black font-medium text-sm text-center md:text-left">¿Quién paga la cuota?</div>
@@ -285,14 +285,14 @@ onMounted(() => {
                       </div>
                       <div class="col-12 col-md-6 pt-5  flex column items-end justify-center">
                         <van-switch
-                          v-model="apartment.toggleTenant"
+                          v-model="unit.toggleTenant"
                           :loading="loaginSwitch"
                           size="24px"
-                          @change="toggleTenantPaysQuota(apartment)"
+                          @change="toggleTenantPaysQuota(unit)"
                         />
   
                         <div class="text-gray-500 text-xs mt-2">
-                         Estado actual: {{ apartment.tenant_pays_quota ? 'El inquilino es responsable del pago' : 'El propietario es responsable del pago' }}
+                         Estado actual: {{ unit.tenant_pays_quota ? 'El inquilino es responsable del pago' : 'El propietario es responsable del pago' }}
                         </div>
                       </div>
                     </div>
@@ -307,8 +307,8 @@ onMounted(() => {
         <div v-else class="flex flex-col items-center justify-center py-20">
           <div class="w-28 h-28 bg-blue-100 rounded-full flex items-center justify-center mb-6"
             v-html="iconsApp.building" />
-          <h3 class="text-lg font-semibold text-gray-900 mb-2">Departamento no asignado 🤔</h3>
-          <p class="text-gray-600 text-center mb-6 px-8">Todavia no tienes departamentos asignado, comunicate con el
+          <h3 class="text-lg font-semibold text-gray-900 mb-2">Unidad no asignado 🤔</h3>
+          <p class="text-gray-600 text-center mb-6 px-8">Todavia no tienes unidades asignado, comunicate con el
             administrador o el personal de soporte</p>
 
         </div>
@@ -319,11 +319,11 @@ onMounted(() => {
 </template>
 
 <style>
-.aparmentExpand .q-item {
+.unitExpand .q-item {
   padding: 0px;
 }
 
-.aparmentExpand .q-focus-helper {
+.unitExpand .q-focus-helper {
   display: none;
 }
 
@@ -332,7 +332,7 @@ onMounted(() => {
 }
 
 /* Estilos adicionales si es necesario */
-.badgeApartment {
+.badgeUnit {
   position: absolute;
   right: 0;
   border-bottom-left-radius: 0.5rem;

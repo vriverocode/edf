@@ -39,9 +39,9 @@ class SendOnboardingMagicLinkJob implements ShouldQueue
 
     public function handle(): void
     {
-        $user = User::with('urbanismo')->find($this->userId);
+        $user = User::with('community')->find($this->userId);
 
-        if (! $user || $user->estado_registro !== RegistrationStatus::Pendiente) {
+        if (! $user || $user->register_status !== RegistrationStatus::Pending) {
             return;
         }
 

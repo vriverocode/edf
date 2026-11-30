@@ -51,7 +51,7 @@
         <div class="section-title">DATOS DEL CLIENTE</div>
         <table class="data-table">
             <tr><th>NOMBRE</th><td>{{ $user->name ?? 'N/A' }}</td></tr>
-            <tr><th>UNIDAD</th><td>#{{ $booking->departament->number ?? 'N/A' }}</td></tr>
+            <tr><th>UNIDAD</th><td>#{{ $booking->unit->number ?? 'N/A' }}</td></tr>
             <tr><th>EMAIL</th><td>{{ $user->email ?? 'N/A' }}</td></tr>
         </table>
 

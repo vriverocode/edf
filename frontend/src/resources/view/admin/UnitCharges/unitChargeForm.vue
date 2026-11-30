@@ -1,28 +1,28 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { Notify } from 'quasar'
-import { useDepartmentChargeStore } from '@/services/store/departmentCharge.store'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitChargeStore } from '@/services/store/unitCharge.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { useExpenseStore } from '@/services/store/expense.store'
 import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
-const chargeStore = useDepartmentChargeStore()
-const apartmentStore = useApartmentStore()
+const chargeStore = useUnitChargeStore()
+const unitStore = useUnitStore()
 const expenseStore = useExpenseStore()
 
 const isEdit = computed(() => !!route.params.id)
 const loading = ref(false)
 const saving = ref(false)
-const loadingDepartments = ref(false)
+const loadingUnits = ref(false)
 const loadingExpenses = ref(false)
-const departments = ref([])
-const filteredDepartments = ref([])
+const units = ref([])
+const filteredUnits = ref([])
 const expenses = ref([])
 
 const form = ref({
-  departament_id: null,
+  unit_id: null,
   expense_id: null,
   description: '',
   total_amount: 0,
@@ -54,33 +54,33 @@ const onExpenseSelected = (expenseId) => {
   }
 }
 
-const fetchDepartments = async () => {
-  loadingDepartments.value = true
+const fetchUnits = async () => {
+  loadingUnits.value = true
   try {
-    const res = await apartmentStore.getApartmentsByFind('')
-    departments.value = (res.data || []).map(d => ({
+    const res = await unitStore.getUnitsByFind('')
+    units.value = (res.data || []).map(d => ({
       label: `${d.number} — ${d.owner?.name || 'Sin propietario'}`,
       value: d.id,
     }))
-    filteredDepartments.value = departments.value
+    filteredUnits.value = units.value
   } catch (err) {
     console.log(err)
-    Notify.create({ color: 'negative', message: 'Error al cargar departamentos' })
+    Notify.create({ color: 'negative', message: 'Error al cargar unidades' })
   } finally {
-    loadingDepartments.value = false
+    loadingUnits.value = false
   }
 }
 
-const filterDepartments = (val, update) => {
+const filterUnits = (val, update) => {
   if (val === '') {
     update(() => {
-      filteredDepartments.value = departments.value
+      filteredUnits.value = units.value
     })
     return
   }
   update(() => {
     const needle = val.toLowerCase()
-    filteredDepartments.value = departments.value.filter(
+    filteredUnits.value = units.value.filter(
       v => v.label.toLowerCase().indexOf(needle) > -1
     )
   })
@@ -112,10 +112,10 @@ const fetchCharge = async () => {
   if (!isEdit.value) return
   loading.value = true
   try {
-    const res = await chargeStore.getDepartmentCharge(route.params.id)
+    const res = await chargeStore.getUnitCharge(route.params.id)
     const data = res.data
     form.value = {
-      departament_id: data.departament_id,
+      unit_id: data.unit_id,
       expense_id: data.expense_id,
       description: data.description,
       total_amount: data.total_amount,
@@ -132,17 +132,17 @@ const fetchCharge = async () => {
 }
 
 const submit = async () => {
-  if (!form.value.departament_id || !form.value.description || !form.value.total_amount) {
+  if (!form.value.unit_id || !form.value.description || !form.value.total_amount) {
     Notify.create({ color: 'negative', message: 'Completa todos los campos requeridos' })
     return
   }
   saving.value = true
   try {
     if (isEdit.value) {
-      await chargeStore.updateDepartmentCharge(route.params.id, form.value)
+      await chargeStore.updateUnitCharge(route.params.id, form.value)
       Notify.create({ color: 'positive', message: 'Cargo actualizado correctamente' })
     } else {
-      await chargeStore.createDepartmentCharge(form.value)
+      await chargeStore.createUnitCharge(form.value)
       Notify.create({ color: 'positive', message: 'Cargo creado correctamente' })
     }
     router.push('/admin/department-charges')
@@ -155,7 +155,7 @@ const submit = async () => {
 }
 
 onMounted(async () => {
-  await Promise.all([fetchDepartments(), fetchExpenses()])
+  await Promise.all([fetchUnits(), fetchExpenses()])
   await fetchCharge()
 })
 </script>
@@ -171,10 +171,10 @@ onMounted(async () => {
       </div>
       <div class="q-mt-md row ">
         <div class="col-12 col-md-6 md:pr-2">
-          <div class="text-caption text-grey-7 q-mb-xs">Departamento *</div>
+          <div class="text-caption text-grey-7 q-mb-xs">Unidad *</div>
           <q-select
-            v-model="form.departament_id"
-            :options="filteredDepartments"
+            v-model="form.unit_id"
+            :options="filteredUnits"
             emit-value
             map-options
             dense
@@ -182,8 +182,8 @@ onMounted(async () => {
             class="form__inputsR"
             use-input
             input-debounce="300"
-            @filter="filterDepartments"
-            :loading="loadingDepartments"
+            @filter="filterUnits"
+            :loading="loadingUnits"
             :rules="[(val) => !!val || 'Requerido']"
           />
         </div>

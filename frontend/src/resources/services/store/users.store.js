@@ -45,7 +45,7 @@ export const useUserStore = defineStore('User', {
           })
       })
     },
-    async assingApartment(data) {
+    async assignUnit(data) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''

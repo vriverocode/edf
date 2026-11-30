@@ -2,13 +2,13 @@
 import { onMounted, ref, watch } from 'vue';
 import { Notify } from 'quasar'
 import { useUserStore } from '@/services/store/users.store';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import phoneNumberInput from '@/components/layout/phoneNumberInput.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter()
 const userStore = useUserStore()
-const apartmentStore = useApartmentStore()
-const apartmentsOptions = ref([])
+const unitStore = useUnitStore()
+const unitsOptions = ref([])
 const rolOptions = ref([
   {
     id: 0,
@@ -32,14 +32,14 @@ const rolOptions = ref([
   },
 ])
 
-const loadApartaments = () => {
+const loadUnits = () => {
   const find = formData.value.rol_id?.id == 3 ? 'allWithUser' : 'available'
-  apartmentStore.getApartmentsByFind(find)
+  unitStore.getUnitsByFind(find)
     .then((response) => {
-      apartmentsOptions.value = [
+      unitsOptions.value = [
         {
           id: 0,
-          number: 'Selecciona un departamento'
+          number: 'Selecciona una unidad'
         },
         ...response.data
       ]
@@ -62,11 +62,11 @@ const formData = ref({
     id: 0,
     title: 'Selecciona el tipo de usuario'
   },
-  apartment: {
+  unit: {
     id: 0,
-    number: 'Selecciona un departamento'
+    number: 'Selecciona una unidad'
   },
-  idApartament: 0,
+  unitId: 0,
   idRol: 1
 })
 
@@ -76,7 +76,7 @@ const titleOfSection = [
   'Áreas comunes disponibles'
 ]
 
-const requiresApartment = (rolId) => {
+const requiresUnit = (rolId) => {
   return rolId == 2 || rolId == 3 || rolId == 7
 }
 
@@ -95,8 +95,8 @@ const nextStep = () => {
   }
 
   if (step.value == 1) {
-    if (requiresApartment(formData.value.rol_id.id) && formData.value.apartment.id == 0) {
-      showNotify('negative', 'Debes seleccionar un departamento para este tipo de usuario')
+    if (requiresUnit(formData.value.rol_id.id) && formData.value.unit.id == 0) {
+      showNotify('negative', 'Debes seleccionar una unidad para este tipo de usuario')
       return
     }
     step.value++
@@ -106,7 +106,7 @@ const nextStep = () => {
 
 const createUser = () => {
   loading.value = true
-  formData.value.idApartament = formData.value.apartment.id
+  formData.value.unitId = formData.value.unit.id
   formData.value.idRol = formData.value.rol_id.id
 
   userStore.createUser(formData.value)
@@ -132,14 +132,14 @@ const showNotify = (type, text) => {
 }
 
 watch(() => formData.value.rol_id?.id, () => {
-  formData.value.apartment = {
+  formData.value.unit = {
     id: 0,
-    number: 'Selecciona un departamento'
+    number: 'Selecciona una unidad'
   }
-  loadApartaments()
+  loadUnits()
 })
 onMounted(() => {
-  loadApartaments()
+  loadUnits()
 })
 </script>
 <template>
@@ -207,12 +207,12 @@ onMounted(() => {
             <q-select borderless class="form__inputsCR mt-2" v-model="formData.rol_id" option-value="id"
               option-label="title" :options="rolOptions" behavior="menu" dense />
           </div>
-          <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12" v-if="requiresApartment(formData.rol_id.id)">
+          <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12" v-if="requiresUnit(formData.rol_id.id)">
             <div class="text-subtitle2 text-bold text-black">
-              Selecciona el departamento <span class="text-negative">*</span>
+              Selecciona la unidad <span class="text-negative">*</span>
             </div>
-            <q-select borderless class="form__inputsCR mt-2" v-model="formData.apartment" option-value="id"
-              option-label="number" :options="apartmentsOptions" behavior="menu" dense>
+            <q-select borderless class="form__inputsCR mt-2" v-model="formData.unit" option-value="id"
+              option-label="number" :options="unitsOptions" behavior="menu" dense>
               <template v-slot:option="scope">
                 <q-item v-bind="scope.itemProps">
                   <div class="w-full">

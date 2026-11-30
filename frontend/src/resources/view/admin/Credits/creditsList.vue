@@ -86,7 +86,7 @@ onMounted(() => {
             />
           </div>
           <div class="col-12 col-md-6 md:pl-2 mt-2 md:mt-0">
-            <q-input dense outlined v-model="search" placeholder="Buscar por nombre o departamento..."
+            <q-input dense outlined v-model="search" placeholder="Buscar por nombre o unidad..."
               @keyup.enter="applySearch" clearable @clear="applySearch" color="teal">
               <template v-slot:prepend>
                 <q-icon name="eva-search-outline" />
@@ -106,7 +106,7 @@ onMounted(() => {
         <div v-if="credits.length > 0" class="md:px-5">
           <div v-for="credit in credits" :key="credit.id"
             class="bg-white rounded-xl shadow-md my-3 border border-gray-100 overflow-hidden cursor-pointer hover:shadow-lg transition-shadow"
-            @click="goToDetail(credit.departament_id)">
+            @click="goToDetail(credit.unit_id)">
             <div class="px-4 py-3 flex items-center justify-between">
               <div class="flex items-center space-x-3">
                 <div class="w-12 h-12 rounded-xl flex items-center justify-center bg-blue-50 text-blue-500">
@@ -137,7 +137,7 @@ onMounted(() => {
             <q-icon name="eva-alert-circle-outline" class="text-blue-500" size="2.5rem" />
           </div>
           <h3 class="text-lg font-semibold text-gray-900 mb-2">No hay saldos a favor</h3>
-          <p class="text-gray-600 text-center">Ningún departamento tiene saldo a favor activo.</p>
+          <p class="text-gray-600 text-center">Ningún unidad tiene saldo a favor activo.</p>
         </div>
       </div>
     </div>

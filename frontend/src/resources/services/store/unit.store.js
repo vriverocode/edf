@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
 import ApiService from '@/services/axios'
 
-export const useApartmentStore = defineStore('Apartment', {
+export const useUnitStore = defineStore('Unit', {
   actions: {
-    async createApartment(data) {
+    async createUnit(data) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -24,7 +24,7 @@ export const useApartmentStore = defineStore('Apartment', {
       })
     },
 
-    async getApartmentById(id) {
+    async getUnitById(id) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -41,7 +41,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async getApartmentByUser() {
+    async getUnitByUser() {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -58,7 +58,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async getDepartmentsByOwner(userId, { ownedOnly = false } = {}) {
+    async getUnitsByOwner(userId, { ownedOnly = false } = {}) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
@@ -69,11 +69,11 @@ export const useApartmentStore = defineStore('Apartment', {
             resolve(data)
           })
           .catch(({ response }) => {
-            reject(response?.data?.error || 'Error al cargar departamentos')
+            reject(response?.data?.error || 'Error al cargar unidades')
           })
       })
     },
-    async getPaginationApartment(data) {
+    async getPaginationUnit(data) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
@@ -89,7 +89,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async deleteApartment(id) {
+    async deleteUnit(id) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
@@ -107,7 +107,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async updateApartment(id, data) {
+    async updateUnit(id, data) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
@@ -135,7 +135,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async getOwnersWithoutApartment() {
+    async getOwnersWithoutUnit() {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
@@ -149,7 +149,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async getApartmentsByFind(find, type = null, params = {}) {
+    async getUnitsByFind(find, type = null, params = {}) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
@@ -187,7 +187,7 @@ export const useApartmentStore = defineStore('Apartment', {
           .catch(({ response }) => reject(response.data.error))
       })
     },
-    async getInhabitedDepartments(page = 1, filters = {}) {
+    async getInhabitedUnits(page = 1, filters = {}) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()
@@ -204,7 +204,7 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
-    async getDepartmentResidents(id) {
+    async getUnitResidents(id) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
         ApiService.setHeader()

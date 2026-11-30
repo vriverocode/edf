@@ -147,7 +147,7 @@
                     </tr>
                     <tr>
                         <td class="label">Ubicación:</td>
-                        <td class="value">Piso {{ $claimData['floor'] }}, Dpto. {{ $claimData['departament'] }}</td>
+                        <td class="value">Piso {{ $claimData['floor'] }}, Dpto. {{ $claimData['unit'] }}</td>
                     </tr>
                     <tr>
                         <td class="label">Contacto:</td>

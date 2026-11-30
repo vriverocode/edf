@@ -7,7 +7,7 @@ import { RadioGroup, Radio } from 'vant';
 
 import { useComunAreaStore } from '@/services/store/comunArea.store';
 import { useAuthStore } from '@/services/store/auth.services';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 
   const emit = defineEmits(['closeModal', 'updateList'])
 
@@ -23,7 +23,7 @@ import { useApartmentStore } from '@/services/store/apartment.store';
   }
 
   const authStore = useAuthStore()
-  const apartmentStore = useApartmentStore()
+  const unitStore = useUnitStore()
 
   const isAdmin = computed(() => {
     return authStore.user?.rol_id === 1 || authStore.user?.rol_id === 2 || ['admin', 'super-admin'].includes(authStore.user?.rol?.name?.toLowerCase() || '')
@@ -32,7 +32,7 @@ import { useApartmentStore } from '@/services/store/apartment.store';
   const filters = ref({
     status: -1,
     area_id: '',
-    department_id: '',
+    unit_id: '',
     date_from: '',
     date_to: '',
     amount_type: '',
@@ -40,7 +40,7 @@ import { useApartmentStore } from '@/services/store/apartment.store';
     sort_dir: 'desc'
   })
   const areas = ref([])
-  const departments = ref([])
+  const units = ref([])
   const updateList = () => {
     emit('closeModal')
     emit('updateList', { ...filters.value })
@@ -54,7 +54,7 @@ import { useApartmentStore } from '@/services/store/apartment.store';
     filters.value = {
       status: -1,
       area_id: '',
-      department_id: '',
+      unit_id: '',
       date_from: '',
       date_to: '',
       amount_type: '',
@@ -71,14 +71,14 @@ import { useApartmentStore } from '@/services/store/apartment.store';
     })
   }
 
-  const loadDepartments = async () => {
+  const loadUnits = async () => {
     if (isAdmin.value) {
       try {
-        const response = await apartmentStore.getApartmentsByFind('')
+        const response = await unitStore.getUnitsByFind('')
         if (response && Array.isArray(response)) {
-          departments.value = response
+          units.value = response
         } else if (response && response.data) {
-          departments.value = response.data
+          units.value = response.data
         }
       } catch (e) {
         console.error(e)
@@ -88,7 +88,7 @@ import { useApartmentStore } from '@/services/store/apartment.store';
 
   onMounted(() => {
     loadAreas();
-    loadDepartments();
+    loadUnits();
   })
 
 </script>
@@ -162,19 +162,19 @@ import { useApartmentStore } from '@/services/store/apartment.store';
             </div>
             <div class="row py-4 px-5" style="border-top: 1px solid lightgray;" v-if="isAdmin">
               <div class="mb-3 text-lg font-medium text-primary col-12">
-                Departamento
+                Unidad
               </div>
               <div class="col-12 ">
                 <q-select 
                 class="form__inputsFilterBookings"
-                v-model="filters.department_id"
-                :options="departments"
+                v-model="filters.unit_id"
+                :options="units"
                 option-label="number"
                 option-value="id"
                 emit-value
                 map-options
                 use-input input-debounce="200"
-                label="Selecciona un departamento"
+                label="Selecciona una unidad"
                 dense borderless />
               </div>
             </div>

@@ -11,7 +11,7 @@ class Visit extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'departament_id',
+        'unit_id',
         'created_by',
         'fullname',
         'dni',
@@ -61,9 +61,9 @@ class Visit extends Model
         return $labels[$this->type] ?? 'Visita';
     }
 
-    public function departament()
+    public function unit()
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function creator(): BelongsTo

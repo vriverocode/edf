@@ -25,14 +25,14 @@ class ResidentWelcomeMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $urbanismoName = $this->user->urbanismo?->nombre ?? 'Easycondo';
+        $communityName = $this->user->community?->name ?? 'Easycondo';
 
         return new Envelope(
             from: new Address(
                 (string) config('mail.from.address'),
                 (string) config('mail.from.name'),
             ),
-            subject: 'Bienvenido a '.$urbanismoName,
+            subject: 'Bienvenido a '.$communityName,
         );
     }
 
@@ -42,10 +42,10 @@ class ResidentWelcomeMail extends Mailable
             view: 'mails.onboarding.welcome',
             with: [
                 'userName' => $this->user->name,
-                'urbanismoName' => $this->user->urbanismo?->nombre ?? 'tu comunidad',
+                'communityName' => $this->user->community?->name ?? 'tu comunidad',
                 'username' => $this->username,
                 'password' => $this->password,
-                'unidad' => $this->user->unidad,
+                'unidad' => $this->user->units->pluck('number')->implode(', '),
                 'loginUrl' => rtrim((string) config('app.frontend_url'), '/').'/login',
             ],
         );

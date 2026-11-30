@@ -1,10 +1,10 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useDepartmentChargeStore } from '@/services/store/departmentCharge.store'
+import { useUnitChargeStore } from '@/services/store/unitCharge.store'
 import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 
-const chargeStore = useDepartmentChargeStore()
+const chargeStore = useUnitChargeStore()
 const router = useRouter()
 
 const charges = ref([])
@@ -23,7 +23,7 @@ const fetchCharges = (page = 1) => {
   const params = { page, per_page: pagination.value.perPage }
   if (filters.value.search) params.search = filters.value.search
   if (filters.value.status !== null) params.status = filters.value.status
-  chargeStore.getDepartmentCharges(params)
+  chargeStore.getUnitCharges(params)
     .then((res) => {
       const pag = res.data.pagination || {}
       charges.value = pag.data || []
@@ -46,7 +46,7 @@ const confirmDelete = (charge) => {
     cancel: true,
     persistent: true,
   }).onOk(() => {
-    chargeStore.deleteDepartmentCharge(charge.id)
+    chargeStore.deleteUnitCharge(charge.id)
       .then(() => { Notify.create({ color: 'positive', message: 'Cargo eliminado' }); fetchCharges(pagination.value.page) })
       .catch((err) => Notify.create({ color: 'negative', message: err?.error || 'Error al eliminar' }))
   })
@@ -95,7 +95,7 @@ onMounted(() => fetchCharges())
               borderless
               class="form__inputsList"
               color="primary"
-              placeholder="Buscar por departamento o descripción..."
+              placeholder="Buscar por unidad o descripción..."
               clearable
               debounce="500"
               @update:model-value="applyFilters"
@@ -121,7 +121,7 @@ onMounted(() => fetchCharges())
               <div class="col">
                 <div class="text-body1 font-bold text-gray-900">{{ charge.description }}</div>
                 <div class="text-caption text-grey-6 mt-1">
-                  {{ charge.departament?.number }} — Inicio: {{ charge.start_month }}/{{ charge.start_year }}
+                  {{ charge.unit?.number }} — Inicio: {{ charge.start_month }}/{{ charge.start_year }}
                 </div>
                 <div v-if="charge.expense" class="text-caption text-orange-7 mt-1">
                   Gasto vinculado: {{ charge.expense.description }} (S/. {{ charge.expense.amount }})
@@ -156,7 +156,7 @@ onMounted(() => fetchCharges())
             <q-icon name="eva-alert-circle-outline" class="text-blue-500" size="2.5rem" />
           </div>
           <h3 class="text-lg font-semibold text-gray-900 mb-2">No hay cargos extras</h3>
-          <p class="text-gray-600 text-center">Aún no se han registrado cargos extras a departamentos.</p>
+          <p class="text-gray-600 text-center">Aún no se han registrado cargos extras a unidades.</p>
         </div>
       </div>
     </div>

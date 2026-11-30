@@ -335,8 +335,8 @@ const statusOptions = [
                   <h3 class="text-lg font-bold text-gray-900 mb-1">
                     {{ reserve.comun_area?.name || 'Área Común' }}
                   </h3>
-                  <div v-if="reserve.departament" class="text-sm text-gray-500 mb-2">
-                    Unidad #{{ reserve.departament.number }} 
+                  <div v-if="reserve.unit" class="text-sm text-gray-500 mb-2">
+                    Unidad #{{ reserve.unit.number }} 
                     <span v-if="reserve.user_id !== authStore.user?.id" class="text-primary font-medium ml-1">
                       (Reserva de {{ reserve.user?.name }})
                     </span>

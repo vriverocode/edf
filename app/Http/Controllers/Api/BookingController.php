@@ -7,12 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\ComunArea;
 use App\Models\ComunAreaSchedule;
-use App\Models\Departament;
 use App\Models\Event;
 use App\Models\Maintenance;
-use App\Models\PeoplesXDepartaments;
 use App\Models\Quota;
 use App\Models\Rol;
+use App\Models\Unit;
+use App\Models\UnitTenant;
 use App\Models\User;
 use App\Notifications\RealtimeNotification;
 use App\Services\BookingExtensionCancellationService;
@@ -45,37 +45,37 @@ class BookingController extends Controller
             if ($user->status === 3) {
                 return $this->returnFail(400, ['El usuario se encuentra inactivo', $user]);
             }
-            $departament_id = $request->departament_id;
+            $unit_id = $request->unit_id;
 
-            $ownedIds = $user->apartaments()->pluck('id');
-            $residentIds = PeoplesXDepartaments::where('user_id', $user->id)
-                ->whereHas('departament', fn ($q) => $q->where('type', Departament::TYPE_DEPARTAMENTO))
-                ->pluck('departament_id');
+            $ownedIds = $user->apartmentUnits()->pluck('id');
+            $residentIds = UnitTenant::where('user_id', $user->id)
+                ->whereHas('unit', fn ($q) => $q->where('type', Unit::TYPE_APARTMENT))
+                ->pluck('unit_id');
             $allowedIds = $ownedIds->merge($residentIds)->unique()->values();
 
             if ($allowedIds->isEmpty()) {
                 return $this->returnFail(422, 'Debes tener una unidad asignada para reservar áreas comunes.');
             }
 
-            if (! $departament_id && ($user->rol_id === Rol::AIRBNB || $user->rol_id === Rol::FAMILIAR || $user->rol_id === Rol::INQUILINO)) {
-                $residentRecord = PeoplesXDepartaments::where('user_id', $user->id)
+            if (! $unit_id && ($user->rol_id === Rol::AIRBNB || $user->rol_id === Rol::FAMILIAR || $user->rol_id === Rol::INQUILINO)) {
+                $residentRecord = UnitTenant::where('user_id', $user->id)
                     ->whereIn('type', [5, 4, 3])
-                    ->whereHas('departament', fn ($q) => $q->where('type', Departament::TYPE_DEPARTAMENTO))
+                    ->whereHas('unit', fn ($q) => $q->where('type', Unit::TYPE_APARTMENT))
                     ->first();
                 if ($residentRecord) {
-                    $departament_id = $residentRecord->departament_id;
+                    $unit_id = $residentRecord->unit_id;
                 }
             }
 
-            if (! $departament_id) {
-                return $this->returnFail(400, 'No se encontró un departamento asociado a tu cuenta');
+            if (! $unit_id) {
+                return $this->returnFail(400, 'No se encontró una unidad asociado a tu cuenta');
             }
 
-            if (! $allowedIds->contains((int) $departament_id)) {
-                return $this->returnFail(403, 'No tienes permisos para crear reservas en este departamento');
+            if (! $allowedIds->contains((int) $unit_id)) {
+                return $this->returnFail(403, 'No tienes permisos para crear reservas en esta unidad');
             }
 
-            if ($this->hasOverdueQuotas($departament_id) && $departament_id != 43) {
+            if ($this->hasOverdueQuotas($unit_id) && $unit_id != 43) {
                 return $this->returnFail(505, 'No puede reservar: usted se encuentra moroso.');
             }
 
@@ -99,11 +99,11 @@ class BookingController extends Controller
                 return $this->returnFail(409, 'Esta fecha está bloqueada para reservas en esta área común.');
             }
 
-            if ($this->hasActiveReservationForDepartment($departament_id, (int) $request->comun_area)) {
+            if ($this->hasActiveReservationForUnit($unit_id, (int) $request->comun_area)) {
                 return $this->returnFail(409, 'Ya tienes una reserva activa para esta área. Solo podrás reservarla nuevamente cuando finalice el día de tu reserva.');
             }
 
-            if ($this->hasOverlappingBookingForDepartment($departament_id, (int) $request->comun_area, $date, $request->time_from, $request->time_to)) {
+            if ($this->hasOverlappingBookingForUnit($unit_id, (int) $request->comun_area, $date, $request->time_from, $request->time_to)) {
                 return $this->returnFail(409, 'Ya tienes una reserva activa que se superpone con el horario seleccionado. Cancela la reserva existente para poder crear una nueva.');
             }
 
@@ -113,7 +113,7 @@ class BookingController extends Controller
 
             $booking = Booking::create([
                 'user_id' => $user->id,
-                'departament_id' => $departament_id,
+                'unit_id' => $unit_id,
                 'comun_area_id' => $request->comun_area,
                 'booking_number' => $request->user()->id.'00'.rand(1000, 9999),
                 'date' => date('Y-m-d', strtotime($request->date)),
@@ -142,12 +142,12 @@ class BookingController extends Controller
 
     public function getBookingsByUser(Request $request)
     {
-        $bookings = Booking::with('comunArea', 'user', 'pay', 'departament');
+        $bookings = Booking::with('comunArea', 'user', 'pay', 'unit');
         if ($request->user()->rol_id !== Rol::ADMIN) {
             $user = $request->user();
             if ($user->rol_id === Rol::PROPIETARIO) {
                 if ($request->boolean('only_residents')) {
-                    $residentIds = PeoplesXDepartaments::where('created_by', $user->id)->pluck('user_id');
+                    $residentIds = UnitTenant::where('created_by', $user->id)->pluck('user_id');
                     $allUserIds = clone $residentIds;
                     $allUserIds->push($user->id);
                     $bookings->whereIn('user_id', $allUserIds)->orderBy('date', 'asc');
@@ -169,7 +169,7 @@ class BookingController extends Controller
 
     public function getAllBookings(Request $request)
     {
-        $bookings = Booking::with('comunArea', 'user', 'pay.payMethod', 'departament');
+        $bookings = Booking::with('comunArea', 'user', 'pay.payMethod', 'unit');
         $this->applyFilter($bookings, $request);
 
         $perPage = $request->integer('per_page', 10);
@@ -183,7 +183,7 @@ class BookingController extends Controller
             'search' => $request->query('search'),
             'status' => $request->integer('status', -1),
             'area_id' => $request->query('area_id'),
-            'department_id' => $request->query('department_id'),
+            'unit_id' => $request->query('unit_id'),
             'user_id' => $request->query('user_id'),
             'date_from' => $request->query('date_from'),
             'date_to' => $request->query('date_to'),
@@ -198,20 +198,20 @@ class BookingController extends Controller
         return Excel::download(new BookingsExport($filters), $filename);
     }
 
-    public function getBookingsByDepartment(Request $request, int $departamentId)
+    public function getBookingsByUnit(Request $request, int $unitId)
     {
         $user = $request->user();
 
-        $ownedIds = $user->apartaments()->pluck('id');
-        $residentIds = PeoplesXDepartaments::where('user_id', $user->id)->pluck('departament_id');
+        $ownedIds = $user->apartmentUnits()->pluck('id');
+        $residentIds = UnitTenant::where('user_id', $user->id)->pluck('unit_id');
         $allowedIds = $ownedIds->merge($residentIds)->unique()->values();
 
-        if (! $allowedIds->contains($departamentId)) {
-            return $this->returnFail(403, 'No tienes permisos para ver las reservas de este departamento');
+        if (! $allowedIds->contains($unitId)) {
+            return $this->returnFail(403, 'No tienes permisos para ver las reservas de esta unidad');
         }
 
         $bookings = Booking::with('comunArea')
-            ->where('departament_id', $departamentId)
+            ->where('unit_id', $unitId)
             ->where('status', '>', 0)
             ->where('date', '>=', now()->toDateString())
             ->orderBy('date', 'asc')
@@ -223,7 +223,7 @@ class BookingController extends Controller
 
     public function getBookingById($id)
     {
-        $booking = Booking::with('comunArea', 'user', 'pay.payMethod', 'departament', 'refunds.bankAccount')->find($id);
+        $booking = Booking::with('comunArea', 'user', 'pay.payMethod', 'unit', 'refunds.bankAccount')->find($id);
         if (! $booking) {
             return $this->returnFail(404, 'Reserva no encontrada');
         }
@@ -303,8 +303,8 @@ class BookingController extends Controller
         if ($request->filled('area_id')) {
             $query->where('comun_area_id', intval($request->area_id));
         }
-        if ($request->filled('department_id')) {
-            $query->where('departament_id', intval($request->department_id));
+        if ($request->filled('unit_id')) {
+            $query->where('unit_id', intval($request->unit_id));
         }
         if ($request->filled('user_id')) {
             $query->where('user_id', intval($request->user_id));
@@ -430,7 +430,7 @@ class BookingController extends Controller
 
     public function getBookingsForSecurity(Request $request)
     {
-        $bookings = Booking::with('comunArea', 'user', 'pay', 'departament');
+        $bookings = Booking::with('comunArea', 'user', 'pay', 'unit');
         $this->applyFilter($bookings, $request);
 
         return $this->returnSuccess(200, $bookings->get());
@@ -856,7 +856,7 @@ class BookingController extends Controller
             return $this->returnFail(400, 'Ya se solicitó una extensión para esta reserva');
         }
 
-        if ($this->hasOverdueQuotas($originalBooking->departament_id)) {
+        if ($this->hasOverdueQuotas($originalBooking->unit_id)) {
             return $this->returnFail(403, 'No puede extender: usted se encuentra moroso.');
         }
 
@@ -868,7 +868,7 @@ class BookingController extends Controller
 
         $newBooking = Booking::create([
             'user_id' => $originalBooking->user_id,
-            'departament_id' => $originalBooking->departament_id,
+            'unit_id' => $originalBooking->unit_id,
             'comun_area_id' => $originalBooking->comun_area_id,
             'booking_number' => $originalBooking->user_id.'00'.rand(1000, 9999),
             'date' => $originalBooking->date,
@@ -938,7 +938,7 @@ class BookingController extends Controller
         }
 
         if ($user->rol_id === Rol::PROPIETARIO) {
-            return PeoplesXDepartaments::where('user_id', $booking->user_id)
+            return UnitTenant::where('user_id', $booking->user_id)
                 ->where('created_by', $user->id)
                 ->exists();
         }
@@ -963,18 +963,18 @@ class BookingController extends Controller
         return $now->greaterThanOrEqualTo($startTime);
     }
 
-    private function hasActiveReservationForDepartment(int $departamentId, int $comunAreaId): bool
+    private function hasActiveReservationForUnit(int $unitId, int $comunAreaId): bool
     {
-        return Booking::where('departament_id', $departamentId)
+        return Booking::where('unit_id', $unitId)
             ->where('comun_area_id', $comunAreaId)
             ->where('date', '>=', now()->toDateString())
             ->where('status', '>', 0)
             ->exists();
     }
 
-    private function hasOverlappingBookingForDepartment(int $departamentId, int $comunAreaId, string $date, string $timeFrom, string $timeTo): bool
+    private function hasOverlappingBookingForUnit(int $unitId, int $comunAreaId, string $date, string $timeFrom, string $timeTo): bool
     {
-        $bookings = Booking::where('departament_id', $departamentId)
+        $bookings = Booking::where('unit_id', $unitId)
             ->where('date', $date)
             ->where('status', '>', 0)
             ->where('time_from', '<', $timeTo)
@@ -1228,9 +1228,9 @@ class BookingController extends Controller
             ->exists();
     }
 
-    private function hasOverdueQuotas(int $departamentId): bool
+    private function hasOverdueQuotas(int $unitId): bool
     {
-        $quotas = Quota::where('departament_id', $departamentId)->pastDue()->get();
+        $quotas = Quota::where('unit_id', $unitId)->pastDue()->get();
 
         return Quota::hasMorosoDebt($quotas);
     }

@@ -177,7 +177,7 @@ const reloadBooking = () => {
               </div>
               <div class="mt-4 md:pr-5 pr-3">
                 <div class="text-grey-7 font-medium text-md">Unidad:</div>
-                <div class="text-primary text-md font-bold " style="text-transform:uppercase">{{ booking.departament?.number ? '#' + booking.departament.number : '-' }}</div>
+                <div class="text-primary text-md font-bold " style="text-transform:uppercase">{{ booking.unit?.number ? '#' + booking.unit.number : '-' }}</div>
               </div>
             </div>
             <div class="col-12 flex justify-end pt-4 pb-2 px-2">

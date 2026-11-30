@@ -59,10 +59,10 @@ const getDisplayPay = (quota) => {
   return [...pays].sort((a, b) => rank(a) - rank(b))[0];
 };
 
-// Cargos extra (department_charges) vinculados a esta cuota en este mes.
+// Cargos extra (unit_charges) vinculados a esta cuota en este mes.
 // Se muestra el monto de la cuota del cargo (monthly_amount), no el total del cargo.
 const chargesForQuota = (quota) => {
-  const charges = Array.isArray(quota.department_charges) ? quota.department_charges : [];
+  const charges = Array.isArray(quota.unit_charges) ? quota.unit_charges : [];
   return charges.map((c) => ({
     id: c.id,
     description: c.description,
@@ -91,12 +91,12 @@ const multasForQuota = (quota) => {
   });
 };
 
-// Cargos extras (department_charges) del mes, a nivel de card de gastos: se
+// Cargos extras (unit_charges) del mes, a nivel de card de gastos: se
 // acumulan desde las cuotas visibles para listarlos con su unidad de origen.
 const monthCharges = computed(() => {
   const list = [];
   for (const quota of quotas.value) {
-    const charges = Array.isArray(quota.department_charges) ? quota.department_charges : [];
+    const charges = Array.isArray(quota.unit_charges) ? quota.unit_charges : [];
     for (const c of charges) {
       list.push({
         key: `${quota.id}-${c.id}`,
@@ -106,7 +106,7 @@ const monthCharges = computed(() => {
         installment: c.pivot?.installment_number ?? null,
         installments: Number(c.installments || 0),
         statusLabel: c.status_label,
-        unit: quota.departament?.number,
+        unit: quota.unit?.number,
       });
     }
   }
@@ -121,7 +121,7 @@ const totalExtraCharges = computed(() =>
 // El aplicado se lee de pays.credit_applied porque el saldo disponible vuelve a 0
 // al consumirse, y asi el descuento queda siempre visible en la cuota que lo uso.
 const creditForQuota = (quota) => {
-  const deptId = quota.departament?.id;
+  const deptId = quota.unit?.id;
   const available = Number(creditBalances.value[deptId] || 0);
   const applied = Number(getDisplayPay(quota)?.credit_applied || 0);
   return { available, applied, total: available + applied };
@@ -211,7 +211,7 @@ const fetchCreditBalances = async () => {
   creditBalances.value = {};
   creditItems.value = [];
   const deptIds = [...new Set(
-    quotas.value.map(q => q.departament?.id).filter(Boolean)
+    quotas.value.map(q => q.unit?.id).filter(Boolean)
   )];
   if (!deptIds.length) return;
   // Siempre se envía año: sin año el backend no filtra y devolvería créditos
@@ -225,7 +225,7 @@ const fetchCreditBalances = async () => {
         ? Number(String(firstQuota.due_date).slice(0, 4))
         : new Date().getFullYear()));
   try {
-    const res = await payStore.getCreditBalanceForDepartments(
+    const res = await payStore.getCreditBalanceForUnits(
       deptIds,
       Number(route.params.month),
       pageYear
@@ -240,18 +240,18 @@ const fetchCreditBalances = async () => {
 const getQuotas = () => {
   loading.value = true;
  
-  const departamentIds = route.query.departament_ids
-    ? String(route.query.departament_ids).split(',').map(Number).filter(n => Number.isInteger(n) && n > 0)
+  const unitIds = route.query.unit_ids
+    ? String(route.query.unit_ids).split(',').map(Number).filter(n => Number.isInteger(n) && n > 0)
     : [];
     
-  const departamentId = Number(route.query.departament_id);
-  if (!departamentIds.length && Number.isInteger(departamentId) && departamentId > 0) {
-    departamentIds.push(departamentId);
+  const unitId = Number(route.query.unit_id);
+  if (!unitIds.length && Number.isInteger(unitId) && unitId > 0) {
+    unitIds.push(unitId);
   }
   quotaStore.getQuotaByMonth(route.params.month, {
     year: route.query.year,
     owner: route.query.owner,
-    ...(departamentIds.length ? { departament_ids: departamentIds } : {}),
+    ...(unitIds.length ? { unit_ids: unitIds } : {}),
   })
     .then((response) => {
       if (response.code !== 200) throw response;
@@ -343,7 +343,7 @@ const hasPaymentActions = (group) => Boolean(group.pay?.vaucher)
 const totalParticipation = () => {
   let totalPart = 0;
   quotas.value.forEach(quota => {
-    totalPart+=  parseFloat(quota.departament.participation_percentage)
+    totalPart+=  parseFloat(quota.unit.participation_percentage)
   });
   return totalPart.toFixed(6);
 }
@@ -359,7 +359,7 @@ const totalConsumo = () => {
 const totalUnits = () => {
   if (!quotas.value || !quotas.value.length) return '';
   const units = quotas.value
-    .map(quota => quota.departament?.number || quota.departament_number)
+    .map(quota => quota.unit?.number || quota.unit_number)
     .filter(Boolean);
   return [...new Set(units)].join(' - ');
 };
@@ -370,15 +370,15 @@ const totalWaterAmount = computed(() => {
 });
 
 const totalCreditBalance = computed(() => {
-  const deptIds = quotas.value.map(q => q.departament?.id).filter(Boolean);
+  const deptIds = quotas.value.map(q => q.unit?.id).filter(Boolean);
   if (!creditItems.value.length) {
-    // fallback: sumar por departament_id
+    // fallback: sumar por unit_id
     return quotas.value.reduce((sum, q) => {
-      return sum + (creditBalances.value[q.departament?.id] || 0);
+      return sum + (creditBalances.value[q.unit?.id] || 0);
     }, 0);
   }
   return creditItems.value.reduce((sum, item) => {
-    if (!deptIds.includes(item.departament_id)) return sum;
+    if (!deptIds.includes(item.unit_id)) return sum;
     if (Number(item.balance) <= 0) return sum;
     return sum + Number(item.balance);
   }, 0);
@@ -401,7 +401,7 @@ const isRentSpace = computed(() => {
   }
   let validator = false;
   quotas.value.forEach((quota) => {
-    if(quota.departament.type == 4){
+    if(quota.unit.type == 4){
       validator = true
     }
   })
@@ -542,7 +542,7 @@ onMounted(() => {
                 <span class="font-semibold text-gray-900">+ S/. {{ totalWaterAmount.toFixed(2) }}</span>
               </div>
 
-              <!-- Cargos extras del mes (department_charges) -->
+              <!-- Cargos extras del mes (unit_charges) -->
               <div v-if="monthCharges.length" class="border-t border-gray-100 pt-1">
                 <div v-for="charge in monthCharges" :key="charge.key"
                   class="flex justify-between items-start gap-3 py-1 text-sm">
@@ -624,10 +624,10 @@ onMounted(() => {
                 <div class="flex justify-between items-start mb-0 pb-1" style="border-bottom: 1px dashed #111827;">
                   <div class="flex-1 pr-20">
                     <div class="text-lg font-bold text-gray-900">
-                      {{ quota.departament?.owner?.name }}
+                      {{ quota.unit?.owner?.name }}
                     </div>
                     <!-- <div v-if="isAdminRoute" class="pt-1 text-xs font-medium text-gray-500">
-                      {{ quota.departament?.owner?.name }}
+                      {{ quota.unit?.owner?.name }}
                     </div> -->
                   </div>
                 </div>
@@ -636,11 +636,11 @@ onMounted(() => {
                   <div class="row items-center">
                     <div class="flex items-center text-sm text-gray-700 col-6 col-md-3">
                       <q-icon name="eva-home-outline" size="20px" class="mr-1 text-gray-500" />
-                      <span class="font-medium">Unidad: <span class="text-uppercase font-medium">{{ quota.departament?.number }}</span></span>
+                      <span class="font-medium">Unidad: <span class="text-uppercase font-medium">{{ quota.unit?.number }}</span></span>
                     </div>
                     <div class="flex items-center text-sm text-gray-700 md:pt-4 pt-2 col-6 col-md-3 ">
                       <q-icon name="eva-pricetags-outline" size="20px" class="mr-1 text-gray-500" />
-                      <span class="font-medium">Tipo: {{ quota.departament.type_label}}</span>
+                      <span class="font-medium">Tipo: {{ quota.unit.type_label}}</span>
                     </div>
                     <div class="flex items-center text-sm text-gray-700 col-6 col-md-3">
                       <q-icon name="eva-credit-card-outline" size="20px" class="mr-1 text-gray-500" />
@@ -686,7 +686,7 @@ onMounted(() => {
 
                   </div>
 
-                  <!-- Cargos extra del mes (department_charges) -->
+                  <!-- Cargos extra del mes (unit_charges) -->
                   <div v-if="chargesForQuota(quota).length"
                     class="mt-2 pt-2" style="border-top: 1px dashed #e5e7eb;">
                     <div class="text-xs text-gray-500 mb-1">Cargos extra del mes</div>
@@ -819,7 +819,7 @@ onMounted(() => {
                   </div>
                   <div class="quota-pay-grid__value">
                     <span v-for="q in group.quotas" :key="'unit-' + q.id" class="quota-pay-unit-chip">
-                      {{ q.departament?.number }}
+                      {{ q.unit?.number }}
                     </span>
                     <span class="quota-pay-units-count">
                       ({{ group.quotas.length }} cuotas)

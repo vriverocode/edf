@@ -11,7 +11,7 @@ use App\Http\Requests\Onboarding\CompleteOnboardingRequest;
 use App\Http\Requests\Onboarding\ImportResidentsRequest;
 use App\Http\Requests\Onboarding\ValidateActivationTokenRequest;
 use App\Models\AccountActivationToken;
-use App\Models\Urbanismo;
+use App\Models\Community;
 use App\Models\User;
 use App\Services\ResidentImportService;
 use Illuminate\Http\JsonResponse;
@@ -24,11 +24,11 @@ class OnboardingController extends Controller
 {
     public function import(
         ImportResidentsRequest $request,
-        Urbanismo $urbanismo,
+        Community $community,
         ResidentImportService $importService,
     ): JsonResponse {
         try {
-            $summary = $importService->import($urbanismo, $request->file('file'));
+            $summary = $importService->import($community, $request->file('file'));
         } catch (RuntimeException $exception) {
             return $this->returnFail(422, $exception->getMessage());
         } catch (Throwable $exception) {
@@ -40,7 +40,7 @@ class OnboardingController extends Controller
         return $this->returnSuccess(200, $summary);
     }
 
-    public function importTemplate(Urbanismo $urbanismo)
+    public function importTemplate(Community $community)
     {
         return Excel::download(
             new ResidentsImportTemplateExport,
@@ -64,8 +64,7 @@ class OnboardingController extends Controller
         return $this->returnSuccess(200, [
             'name' => $user->name,
             'email' => $user->email,
-            'unidad' => $user->unidad,
-            'urbanismo' => $user->urbanismo?->only(['id', 'nombre', 'logo_url']),
+            'community' => $user->community?->only(['id', 'name', 'logo_url']),
             'expires_at' => $token->expires_at?->toIso8601String(),
         ]);
     }
@@ -87,7 +86,7 @@ class OnboardingController extends Controller
 
             $user->forceFill([
                 'password' => $request->string('password')->toString(),
-                'estado_registro' => RegistrationStatus::Activo,
+                'register_status' => RegistrationStatus::Active,
                 'email_verified_at' => now(),
             ])->save();
 
@@ -109,25 +108,24 @@ class OnboardingController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'unidad' => $user->unidad,
-                'urbanismo_id' => $user->urbanismo_id,
-                'estado_registro' => $user->estado_registro->value,
+                'community_id' => $user->community_id,
+                'register_status' => $user->register_status->value,
             ],
         ]);
     }
 
-    public function approve(Urbanismo $urbanismo, User $user): JsonResponse
+    public function approve(Community $community, User $user): JsonResponse
     {
-        if ($user->urbanismo_id !== $urbanismo->id) {
-            return $this->returnFail(404, 'El usuario no pertenece a este urbanismo.');
+        if ($user->community_id !== $community->id) {
+            return $this->returnFail(404, 'El usuario no pertenece a esta comunidad.');
         }
 
-        if ($user->estado_registro !== RegistrationStatus::Cuarentena) {
+        if ($user->register_status !== RegistrationStatus::Quarantine) {
             return $this->returnFail(422, 'El usuario no está en cuarentena.');
         }
 
         $user->forceFill([
-            'estado_registro' => RegistrationStatus::Activo,
+            'register_status' => RegistrationStatus::Active,
             'email_verified_at' => $user->email_verified_at ?? now(),
         ])->save();
 
@@ -137,15 +135,14 @@ class OnboardingController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'unidad' => $user->unidad,
-                'estado_registro' => $user->estado_registro->value,
+                'register_status' => $user->register_status->value,
             ],
         ]);
     }
 
     private function findUsableToken(string $plainToken, string $email, bool $lock = false): ?AccountActivationToken
     {
-        $query = AccountActivationToken::with('user.urbanismo')
+        $query = AccountActivationToken::with('user.community')
             ->where('token_hash', hash('sha256', $plainToken))
             ->where('purpose', 'activation');
 

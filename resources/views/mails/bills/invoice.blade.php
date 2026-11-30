@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Recibo de Cuotas - {{ $departament->number }}</title>
+    <title>Recibo de Cuotas - {{ $unit->number }}</title>
     <style>
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -136,7 +136,7 @@
             </div>
 
             <div class="content">
-                <div class="badge">UNIDAD {{ $departament->number }}</div>
+                <div class="badge">UNIDAD {{ $unit->number }}</div>
                 
                 <div style="font-size: 16px; margin-bottom: 20px; color: #18181b;">
                     Estimado(a) <strong>{{ $owner->name ?? 'Propietario' }}</strong>,<br><br>
@@ -147,7 +147,7 @@
                 <table class="data-table">
                     <tr>
                         <td class="label">Unidad:</td>
-                        <td class="value">{{ $departament->number }}</td>
+                        <td class="value">{{ $unit->number }}</td>
                     </tr>
                     <tr>
                         <td class="label">Propietario:</td>

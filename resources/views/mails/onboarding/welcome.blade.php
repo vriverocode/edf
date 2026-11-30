@@ -111,14 +111,14 @@
     <div class="wrapper">
         <div class="container">
             <div class="header">
-                <h1>{{ $urbanismoName }}</h1>
+                <h1>{{ $communityName }}</h1>
                 <div class="subtitle">Bienvenido a tu comunidad</div>
             </div>
 
             <div class="content">
                 <p>Estimado(a) <strong>{{ $userName }}</strong>,</p>
 
-                <p>Se creó tu cuenta en la plataforma de gestión de <strong>{{ $urbanismoName }}</strong>.</p>
+                <p>Se creó tu cuenta en la plataforma de gestión de <strong>{{ $communityName }}</strong>.</p>
 
                 <p>Estas son tus credenciales de acceso:</p>
 
@@ -152,7 +152,7 @@
             </div>
 
             <div class="footer">
-                Este correo fue enviado automáticamente por {{ $urbanismoName }}.
+                Este correo fue enviado automáticamente por {{ $communityName }}.
             </div>
         </div>
     </div>

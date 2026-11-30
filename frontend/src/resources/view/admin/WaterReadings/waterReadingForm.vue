@@ -63,12 +63,12 @@ const monthOptions = [
 
 const now = new Date()
 
-const departamentOptions = ref([])
+const unitOptions = ref([])
 const sequential = ref(route.query.sequential === '1')
 const navigatingNext = ref(false)
 
 const formData = ref({
-  departament: null,
+  unit: null,
   is_common: false,
   month: sequential.value
     ? monthOptions.find(m => m.value === Number(route.query.month)) || monthOptions[now.getMonth()]
@@ -81,18 +81,18 @@ const formData = ref({
 
 const sequentialLabel = computed(() => {
   if (!sequential.value) return ''
-  return `Modo secuencial — ${departamentOptions.value.findIndex(o => o.value === formData.value.departament?.value) + 1} de ${departamentOptions.value.length}`
+  return `Modo secuencial — ${unitOptions.value.findIndex(o => o.value === formData.value.unit?.value) + 1} de ${unitOptions.value.length}`
 })
 
 const hasNext = computed(() => {
   if (!sequential.value) return false
-  const idx = departamentOptions.value.findIndex(o => o.value === formData.value.departament?.value)
-  return idx < departamentOptions.value.length - 1
+  const idx = unitOptions.value.findIndex(o => o.value === formData.value.unit?.value)
+  return idx < unitOptions.value.length - 1
 })
 
 const hasPrev = computed(() => {
   if (!sequential.value) return false
-  const idx = departamentOptions.value.findIndex(o => o.value === formData.value.departament?.value)
+  const idx = unitOptions.value.findIndex(o => o.value === formData.value.unit?.value)
   return idx > 0
 })
 
@@ -124,9 +124,9 @@ const loadCommonReading = async () => {
   }
 }
 
-const loadDepartmentPreviousReading = async () => {
+const loadUnitPreviousReading = async () => {
   if (formData.value.is_common) return
-  const deptId = formData.value.departament?.value
+  const deptId = formData.value.unit?.value
   const month = getMonthValue(formData.value.month)
   const year = formData.value.year
   if (!deptId || !month || !year) {
@@ -136,7 +136,7 @@ const loadDepartmentPreviousReading = async () => {
 
   loadingPrevious.value = true
   try {
-    const response = await waterReadingsStore.getPreviousWaterReadingByDepartment(
+    const response = await waterReadingsStore.getPreviousWaterReadingByUnit(
       deptId,
       month,
       year
@@ -172,22 +172,22 @@ const getMonthValue = (val) => {
   return typeof val === 'object' ? val.value : Number(val)
 }
 
-const searchDepartaments = async () => {
+const searchUnits = async () => {
   deptLoading.value = true
   try {
     const month = getMonthValue(formData.value.month)
     const year = formData.value.year
-    const response = await waterReadingsStore.getDepartmentsWithoutReading(month, year)
+    const response = await waterReadingsStore.getUnitsWithoutReading(month, year)
     const items = response?.data || []
-    departamentOptions.value = items.map((d) => ({
+    unitOptions.value = items.map((d) => ({
       label: `${d.number}`,
       value: d.id
     }))
-    if (formData.value.departament && !departamentOptions.value.some(o => o.value === formData.value.departament?.value)) {
-      formData.value.departament = null
+    if (formData.value.unit && !unitOptions.value.some(o => o.value === formData.value.unit?.value)) {
+      formData.value.unit = null
     }
   } catch (e) {
-    departamentOptions.value = []
+    unitOptions.value = []
   } finally {
     deptLoading.value = false
   }
@@ -201,7 +201,7 @@ const submit = async () => {
   try {
     const payload = new FormData()
     if (!formData.value.is_common) {
-      payload.append('departament_id', String(formData.value.departament?.value || ''))
+      payload.append('unit_id', String(formData.value.unit?.value || ''))
     }
     payload.append('is_common', formData.value.is_common ? '1' : '0')
     payload.append('month', String(formData.value.month?.value || ''))
@@ -219,10 +219,10 @@ const submit = async () => {
 
     if (sequential.value && hasNext.value) {
       navigatingNext.value = true
-      const nextIdx = departamentOptions.value.findIndex(o => o.value === formData.value.departament?.value) + 1
-      const nextDepartment = departamentOptions.value[nextIdx]
+      const nextIdx = unitOptions.value.findIndex(o => o.value === formData.value.unit?.value) + 1
+      const nextUnit = unitOptions.value[nextIdx]
       formData.value = {
-        departament: nextDepartment,
+        unit: nextUnit,
         month: formData.value.month,
         year: formData.value.year,
         previous_reading: '',
@@ -272,11 +272,11 @@ const fileSizeInMB = computed(() => {
   return size.toFixed(2);
 });
 const navigateDept = (direction) => {
-  const idx = departamentOptions.value.findIndex(o => o.value === formData.value.departament?.value)
+  const idx = unitOptions.value.findIndex(o => o.value === formData.value.unit?.value)
   const target = direction === 'next' ? idx + 1 : idx - 1
-  if (target < 0 || target >= departamentOptions.value.length) return
+  if (target < 0 || target >= unitOptions.value.length) return
   formData.value = {
-    departament: departamentOptions.value[target],
+    unit: unitOptions.value[target],
     month: formData.value.month,
     year: formData.value.year,
     previous_reading: '',
@@ -292,19 +292,19 @@ watch(
       loadCommonReading()
     } else {
       formData.value.previous_reading = ''
-      searchDepartaments()
-      if (formData.value.departament) {
-        loadDepartmentPreviousReading()
+      searchUnits()
+      if (formData.value.unit) {
+        loadUnitPreviousReading()
       }
     }
   }
 )
 
 watch(
-  () => formData.value.departament,
+  () => formData.value.unit,
   (dept) => {
     if (dept && !formData.value.is_common) {
-      loadDepartmentPreviousReading()
+      loadUnitPreviousReading()
     }
   }
 )
@@ -315,24 +315,24 @@ watch(
     if (formData.value.is_common) {
       loadCommonReading()
     } else {
-      searchDepartaments()
-      if (formData.value.departament) {
-        loadDepartmentPreviousReading()
+      searchUnits()
+      if (formData.value.unit) {
+        loadUnitPreviousReading()
       }
     }
   }
 )
 
 onMounted(async () => {
-  await searchDepartaments()
-  if (sequential.value && route.query.department_id) {
-    const dept = departamentOptions.value.find(o => o.value === Number(route.query.department_id))
-    if (dept) formData.value.departament = dept
-  } else if (sequential.value && departamentOptions.value.length > 0 && !formData.value.departament) {
-    formData.value.departament = departamentOptions.value[0]
+  await searchUnits()
+  if (sequential.value && route.query.unit_id) {
+    const dept = unitOptions.value.find(o => o.value === Number(route.query.unit_id))
+    if (dept) formData.value.unit = dept
+  } else if (sequential.value && unitOptions.value.length > 0 && !formData.value.unit) {
+    formData.value.unit = unitOptions.value[0]
   }
-  if (formData.value.departament && !formData.value.is_common) {
-    loadDepartmentPreviousReading()
+  if (formData.value.unit && !formData.value.is_common) {
+    loadUnitPreviousReading()
   }
 })
 
@@ -352,10 +352,10 @@ onMounted(async () => {
         </div>
 
         <div v-if="!formData.is_common" class="col-12 mt-1 px-2 md:px-12">
-          <div class="text-subtitle2 text-black">Departamento</div>
-          <q-select dense borderless class="form__inputsR mt-1" v-model="formData.departament"
-            :options="departamentOptions" option-label="label" option-value="value" :loading="deptLoading"
-            :rules="[val => !!val || 'El departamento es requerido']" />
+          <div class="text-subtitle2 text-black">Unidad</div>
+          <q-select dense borderless class="form__inputsR mt-1" v-model="formData.unit"
+            :options="unitOptions" option-label="label" option-value="value" :loading="deptLoading"
+            :rules="[val => !!val || 'La unidad es requerido']" />
         </div>
 
         <div class="col-md-6 col-12 mt-1 px-2 md:px-12">

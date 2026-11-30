@@ -104,9 +104,9 @@ onMounted(() => {
     </div>
     <div class=" pb-2 md:pb-8" style="overflow: auto; height: 88%;">
       <div class="mt-5 md:mt-0 px-2 md:mx-24  pb-5" v-if="ready">
-        <!-- <div class="px-2 pt-6 md:pt-3 mt-4  apartamentContainer relative" style="" > -->
+        <!-- <div class="px-2 pt-6 md:pt-3 mt-4  unitContainer relative" style="" > -->
         <template v-if="comunAreas.length > 0">
-          <div class="px-2 pt-3 mt-4  apartamentContainer relative" style="" v-for="comunArea in comunAreas"
+          <div class="px-2 pt-3 mt-4  unitContainer relative" style="" v-for="comunArea in comunAreas"
             :key="comunArea.id">
             <div class="flex items-center w-full pb-3 pt-2">
               <div class="imgItem__container ">
@@ -193,7 +193,7 @@ onMounted(() => {
               </div>
 
             </div>
-            <!-- <div class="itemBadge px-8 py-1" :class="{'bg-positive':!apartment.owner, 'bg-negative':apartment.owner}"> -->
+            <!-- <div class="itemBadge px-8 py-1" :class="{'bg-positive':!unit.owner, 'bg-negative':unit.owner}"> -->
             <div class="itemBadge md:px-7 px-4 py-1 "
               :class="{ 'bg-positive': comunArea.status, 'bg-negative': !comunArea.status }">
               {{ comunArea.status ? 'Disponible' : 'No disponible' }}
@@ -267,7 +267,7 @@ onMounted(() => {
   width: calc(100% - 4.2rem);
 }
 
-.apartamentContainer {
+.unitContainer {
   overflow: hidden;
   border-radius: .5rem;
   box-shadow: 0px 2px 6px 0px rgb(199, 199, 199);

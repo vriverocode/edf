@@ -15,7 +15,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class MonthlyPaymentsExport implements FromCollection, WithColumnWidths, WithEvents, WithStyles
 {
-    private array $departments;
+    private array $units;
 
     private array $totals;
 
@@ -66,9 +66,9 @@ class MonthlyPaymentsExport implements FromCollection, WithColumnWidths, WithEve
 
     private const COLOR_HEADER_FONT = '666666';
 
-    public function __construct(array $departments, array $totals, int $year)
+    public function __construct(array $units, array $totals, int $year)
     {
-        $this->departments = $departments;
+        $this->units = $units;
         $this->totals = $totals;
         $this->year = $year;
     }
@@ -94,7 +94,7 @@ class MonthlyPaymentsExport implements FromCollection, WithColumnWidths, WithEve
             array_merge(['TOTAL'], array_fill(0, $width - 1, null)),
         ];
 
-        foreach ($this->departments as $dept) {
+        foreach ($this->units as $dept) {
             $rows[] = $this->buildDeptRow($dept);
         }
 
@@ -126,7 +126,7 @@ class MonthlyPaymentsExport implements FromCollection, WithColumnWidths, WithEve
                 $sheet = $event->sheet->getDelegate();
                 $lastCol = 'N'; // A=Unidad, B=Tipo, C=Responsable, D-N=Ene-Dic (12 months)
                 $dataStartRow = 7; // after title + blank + header + 3 summary rows + blank
-                $dataEndRow = $dataStartRow + count($this->departments) - 1;
+                $dataEndRow = $dataStartRow + count($this->units) - 1;
 
                 // ── Title row (row 1) ──
                 $sheet->mergeCells('A1:'.$lastCol.'1');
@@ -160,7 +160,7 @@ class MonthlyPaymentsExport implements FromCollection, WithColumnWidths, WithEve
                 $this->addSummaryRow($sheet, 6, 'TOTAL', 'amount', self::COLOR_BLUE_BG, self::COLOR_BLUE_FONT);
 
                 // ── Data rows styling ──
-                if (count($this->departments) > 0) {
+                if (count($this->units) > 0) {
                     $dataRange = 'A'.$dataStartRow.':'.$lastCol.$dataEndRow;
                     $sheet->getStyle($dataRange)->applyFromArray([
                         'font' => ['size' => 10, 'name' => 'Calibri'],
@@ -170,7 +170,7 @@ class MonthlyPaymentsExport implements FromCollection, WithColumnWidths, WithEve
 
                     // Style each data cell based on status
                     $rowNum = $dataStartRow;
-                    foreach ($this->departments as $dept) {
+                    foreach ($this->units as $dept) {
                         // Fixed columns: A (Unidad), B (Tipo), C (Responsable)
                         $sheet->getStyle('A'.$rowNum)->applyFromArray([
                             'font' => ['bold' => true, 'size' => 10, 'name' => 'Calibri'],

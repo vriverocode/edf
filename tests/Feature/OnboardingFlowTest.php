@@ -5,9 +5,9 @@ use App\Jobs\SendOnboardingMagicLinkJob;
 use App\Mail\ResidentOnboardingMail;
 use App\Mail\ResidentWelcomeMail;
 use App\Models\AccountActivationToken;
-use App\Models\Departament;
+use App\Models\Community;
 use App\Models\Rol;
-use App\Models\Urbanismo;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -28,16 +28,27 @@ beforeEach(function () {
     ]);
 });
 
-function makeUrbanismo(): Urbanismo
+function makeCommunity(): Community
 {
-    return Urbanismo::create([
-        'nombre' => 'Urbanismo Test',
-        'ciudad' => 'Lima',
-        'direccion' => 'Av. Test 123',
+    $currencyId = DB::table('currencies')->value('id')
+        ?? DB::table('currencies')->insertGetId([
+            'name' => 'Soles',
+            'status' => 1,
+            'symbol' => 'S/',
+            'factor' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+    return Community::create([
+        'name' => 'Community Test',
+        'city' => 'Lima',
+        'address' => 'Av. Test 123',
+        'currency_id' => $currencyId,
     ]);
 }
 
-function makeUser(Urbanismo $urbanismo, RegistrationStatus $status, int $rolId = Rol::PROPIETARIO): User
+function makeUser(Community $community, RegistrationStatus $status, int $rolId = Rol::PROPIETARIO): User
 {
     $email = 'user-'.Str::lower(Str::random(8)).'@example.com';
 
@@ -47,9 +58,8 @@ function makeUser(Urbanismo $urbanismo, RegistrationStatus $status, int $rolId =
         'username' => Str::lower(Str::random(12)),
         'password' => 'password123',
         'rol_id' => $rolId,
-        'urbanismo_id' => $urbanismo->id,
-        'unidad' => 'Torre A - Apto 4',
-        'estado_registro' => $status,
+        'community_id' => $community->id,
+        'register_status' => $status,
         'status' => 1,
     ]);
 }
@@ -70,8 +80,8 @@ it('crea una cuenta pendiente sin comunidad y devuelve un token de registro', fu
 
     $this->assertDatabaseHas('users', [
         'email' => $email,
-        'urbanismo_id' => null,
-        'estado_registro' => 'pendiente',
+        'community_id' => null,
+        'register_status' => 'pending',
         'rol_id' => Rol::PROPIETARIO,
     ]);
 
@@ -85,7 +95,7 @@ it('crea una cuenta pendiente sin comunidad y devuelve un token de registro', fu
 });
 
 it('vincula la comunidad con un código válido y deja la cuenta en cuarentena', function () {
-    $urbanismo = makeUrbanismo();
+    $community = makeCommunity();
     $email = 'nuevo-'.Str::lower(Str::random(8)).'@example.com';
 
     $register = $this->postJson('/api/register', [
@@ -95,30 +105,33 @@ it('vincula la comunidad con un código válido y deja la cuenta en cuarentena',
         'password_confirmation' => 'password123',
     ])->assertStatus(201);
 
-    $registrationToken = $register->json('data.registration_token');
+    $user = User::where('email', $email)->first();
+    Sanctum::actingAs($user);
 
     $response = $this->postJson('/api/register/community', [
-        'registration_token' => $registrationToken,
-        'codigo_invitacion' => $urbanismo->codigo_invitacion,
+        'invitation_code' => $community->invitation_code,
+        'tipo_residente' => 'propietario',
+        'numero_vivienda' => 'Apto 4B',
+        'telefono_contacto' => '999888777',
     ]);
 
     $response->assertOk()
-        ->assertJsonPath('data.estado_registro', 'cuarentena')
-        ->assertJsonPath('data.urbanismo.id', $urbanismo->id);
+        ->assertJsonPath('data.register_status', 'quarantine')
+        ->assertJsonPath('data.community.id', $community->id);
 
     $this->assertDatabaseHas('users', [
         'email' => $email,
-        'urbanismo_id' => $urbanismo->id,
-        'estado_registro' => 'cuarentena',
+        'community_id' => $community->id,
+        'register_status' => 'quarantine',
     ]);
 
     $user = User::where('email', $email)->first();
 
-    $this->assertNotNull(
+    expect(
         AccountActivationToken::where('user_id', $user->id)
             ->where('purpose', 'registration')
-            ->value('used_at')
-    );
+            ->count()
+    )->toBe(0);
 });
 
 it('rechaza un código de invitación inexistente en el paso 2', function () {
@@ -131,15 +144,19 @@ it('rechaza un código de invitación inexistente en el paso 2', function () {
         'password_confirmation' => 'password123',
     ])->assertStatus(201);
 
+    Sanctum::actingAs(User::where('email', $email)->first());
+
     $this->postJson('/api/register/community', [
-        'registration_token' => $register->json('data.registration_token'),
-        'codigo_invitacion' => 'NOEXISTE',
+        'invitation_code' => 'NOEXISTE',
+        'tipo_residente' => 'propietario',
+        'numero_vivienda' => 'Apto 4B',
+        'telefono_contacto' => '999888777',
     ])->assertStatus(422);
 
     $this->assertDatabaseHas('users', [
         'email' => $email,
-        'urbanismo_id' => null,
-        'estado_registro' => 'pendiente',
+        'community_id' => null,
+        'register_status' => 'pending',
     ]);
 });
 
@@ -184,8 +201,8 @@ it('rechaza reanudar el registro si la contraseña no coincide', function () {
 });
 
 it('bloquea el login de un usuario en cuarentena', function () {
-    $urbanismo = makeUrbanismo();
-    $user = makeUser($urbanismo, RegistrationStatus::Cuarentena);
+    $community = makeCommunity();
+    $user = makeUser($community, RegistrationStatus::Quarantine);
 
     $response = $this->postJson('/api/login', [
         'username' => $user->email,
@@ -196,8 +213,8 @@ it('bloquea el login de un usuario en cuarentena', function () {
 });
 
 it('activa la cuenta y permite login con el magic link', function () {
-    $urbanismo = makeUrbanismo();
-    $user = makeUser($urbanismo, RegistrationStatus::Pendiente);
+    $community = makeCommunity();
+    $user = makeUser($community, RegistrationStatus::Pending);
 
     $plainToken = Str::random(64);
     $user->activationTokens()->create([
@@ -213,10 +230,10 @@ it('activa la cuenta y permite login con el magic link', function () {
     ]);
 
     $response->assertOk()
-        ->assertJsonPath('data.user.estado_registro', 'activo')
+        ->assertJsonPath('data.user.register_status', 'active')
         ->assertJsonStructure(['data' => ['token']]);
 
-    $this->assertSame(RegistrationStatus::Activo, $user->fresh()->estado_registro);
+    $this->assertSame(RegistrationStatus::Active, $user->fresh()->register_status);
     $this->assertNotNull($user->fresh()->email_verified_at);
     $this->assertNotNull($user->activationTokens()->first()->used_at);
 
@@ -227,24 +244,24 @@ it('activa la cuenta y permite login con el magic link', function () {
 });
 
 it('aprueba un usuario en cuarentena', function () {
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
-    $resident = makeUser($urbanismo, RegistrationStatus::Cuarentena);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
+    $resident = makeUser($community, RegistrationStatus::Quarantine);
 
     Sanctum::actingAs($admin);
 
-    $this->postJson("/api/urbanismos/{$urbanismo->id}/users/{$resident->id}/approve")
+    $this->postJson("/api/communities/{$community->id}/users/{$resident->id}/approve")
         ->assertOk()
-        ->assertJsonPath('data.user.estado_registro', 'activo');
+        ->assertJsonPath('data.user.register_status', 'active');
 
-    $this->assertSame(RegistrationStatus::Activo, $resident->fresh()->estado_registro);
+    $this->assertSame(RegistrationStatus::Active, $resident->fresh()->register_status);
 });
 
 it('genera el token hasheado y envía el correo de activación', function () {
     Mail::fake();
 
-    $urbanismo = makeUrbanismo();
-    $user = makeUser($urbanismo, RegistrationStatus::Pendiente);
+    $community = makeCommunity();
+    $user = makeUser($community, RegistrationStatus::Pending);
 
     (new SendOnboardingMagicLinkJob($user->id))->handle();
 
@@ -265,8 +282,8 @@ it('genera el token hasheado y envía el correo de activación', function () {
 it('importa residentes activos con credenciales y unidad vinculada', function () {
     Mail::fake();
 
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
 
     Sanctum::actingAs($admin);
 
@@ -284,7 +301,7 @@ it('importa residentes activos con credenciales y unidad vinculada', function ()
 
     $file = new UploadedFile($path, 'residents.csv', 'text/csv', null, true);
 
-    $this->post("/api/urbanismos/{$urbanismo->id}/residents/import", ['file' => $file], ['Accept' => 'application/json'])
+    $this->post("/api/communities/{$community->id}/residents/import", ['file' => $file], ['Accept' => 'application/json'])
         ->assertOk()
         ->assertJsonPath('data.created', 1)
         ->assertJsonPath('data.skipped', 0)
@@ -296,16 +313,15 @@ it('importa residentes activos con credenciales y unidad vinculada', function ()
         ->and($user->name)->toBe('Juan '.$apellido)
         ->and($user->username)->toBe($username)
         ->and($user->phone)->toBe('999888777')
-        ->and($user->unidad)->toBe($unit)
-        ->and($user->estado_registro)->toBe(RegistrationStatus::Activo)
+        ->and($user->register_status)->toBe(RegistrationStatus::Active)
         ->and($user->is_first_time)->toBe(1)
         ->and($user->email_verified_at)->not->toBeNull()
         ->and(Hash::check($password, $user->password))->toBeTrue();
 
-    $departament = Departament::where('number', $unit)->first();
+    $createdUnit = Unit::where('number', $unit)->first();
 
-    expect($departament)->not->toBeNull()
-        ->and($departament->user_id)->toBe($user->id);
+    expect($createdUnit)->not->toBeNull()
+        ->and($createdUnit->user_id)->toBe($user->id);
 
     Mail::assertSent(ResidentWelcomeMail::class, function (ResidentWelcomeMail $mail) use ($email, $username, $password) {
         return $mail->hasTo($email)
@@ -317,13 +333,13 @@ it('importa residentes activos con credenciales y unidad vinculada', function ()
 it('amplía el username cuando ya existe', function () {
     Mail::fake();
 
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
     $suffix = Str::lower(Str::random(6));
     $base = 'jperez'.$suffix;
 
     foreach ([$base, 'juperez'.$suffix] as $username) {
-        makeUser($urbanismo, RegistrationStatus::Activo)->forceFill(['username' => $username])->save();
+        makeUser($community, RegistrationStatus::Active)->forceFill(['username' => $username])->save();
     }
 
     Sanctum::actingAs($admin);
@@ -338,15 +354,15 @@ it('amplía el username cuando ya existe', function () {
 
     $file = new UploadedFile($path, 'residents.csv', 'text/csv', null, true);
 
-    $this->post("/api/urbanismos/{$urbanismo->id}/residents/import", ['file' => $file], ['Accept' => 'application/json'])
+    $this->post("/api/communities/{$community->id}/residents/import", ['file' => $file], ['Accept' => 'application/json'])
         ->assertOk()
         ->assertJsonPath('data.created', 1)
         ->assertJsonPath('data.credentials.0.username', 'juaperez'.$suffix);
 });
 
 it('rechaza el excel si falta una columna obligatoria', function () {
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
 
     Sanctum::actingAs($admin);
 
@@ -356,7 +372,7 @@ it('rechaza el excel si falta una columna obligatoria', function () {
     $file = new UploadedFile($path, 'residents.csv', 'text/csv', null, true);
 
     $response = $this->post(
-        "/api/urbanismos/{$urbanismo->id}/residents/import",
+        "/api/communities/{$community->id}/residents/import",
         ['file' => $file],
         ['Accept' => 'application/json']
     );
@@ -368,8 +384,8 @@ it('rechaza el excel si falta una columna obligatoria', function () {
 it('omite residentes con correo duplicado', function () {
     Mail::fake();
 
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
 
     Sanctum::actingAs($admin);
 
@@ -385,7 +401,7 @@ it('omite residentes con correo duplicado', function () {
 
     $file = new UploadedFile($path, 'residents.csv', 'text/csv', null, true);
 
-    $this->post("/api/urbanismos/{$urbanismo->id}/residents/import", ['file' => $file], ['Accept' => 'application/json'])
+    $this->post("/api/communities/{$community->id}/residents/import", ['file' => $file], ['Accept' => 'application/json'])
         ->assertOk()
         ->assertJsonPath('data.created', 1)
         ->assertJsonPath('data.skipped', 1);
@@ -396,14 +412,14 @@ it('omite residentes con correo duplicado', function () {
 it('reporta error si la unidad ya pertenece a otro propietario', function () {
     Mail::fake();
 
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
-    $owner = makeUser($urbanismo, RegistrationStatus::Activo);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
+    $owner = makeUser($community, RegistrationStatus::Active);
     $unit = 'TST-'.Str::upper(Str::random(6));
 
-    Departament::create([
+    Unit::create([
         'number' => $unit,
-        'type' => Departament::TYPE_DEPARTAMENTO,
+        'type' => Unit::TYPE_APARTMENT,
         'description' => 'Ocupable',
         'area' => 0,
         'floor' => 'N/A',
@@ -422,7 +438,7 @@ it('reporta error si la unidad ya pertenece a otro propietario', function () {
     $file = new UploadedFile($path, 'residents.csv', 'text/csv', null, true);
 
     $response = $this->post(
-        "/api/urbanismos/{$urbanismo->id}/residents/import",
+        "/api/communities/{$community->id}/residents/import",
         ['file' => $file],
         ['Accept' => 'application/json']
     );
@@ -435,19 +451,19 @@ it('reporta error si la unidad ya pertenece a otro propietario', function () {
 });
 
 it('descarga la plantilla de importación de residentes', function () {
-    $urbanismo = makeUrbanismo();
-    $admin = makeUser($urbanismo, RegistrationStatus::Activo, Rol::ADMIN);
+    $community = makeCommunity();
+    $admin = makeUser($community, RegistrationStatus::Active, Rol::ADMIN);
 
     Sanctum::actingAs($admin);
 
-    $this->get("/api/urbanismos/{$urbanismo->id}/residents/import/template")
+    $this->get("/api/communities/{$community->id}/residents/import/template")
         ->assertOk()
         ->assertDownload('plantilla-residentes.xlsx');
 });
 
 it('permite completar el primer ingreso conservando el mismo email', function () {
-    $urbanismo = makeUrbanismo();
-    $user = makeUser($urbanismo, RegistrationStatus::Activo);
+    $community = makeCommunity();
+    $user = makeUser($community, RegistrationStatus::Active);
 
     $user->forceFill(['is_first_time' => 1])->save();
 

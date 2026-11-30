@@ -49,8 +49,16 @@ const items = [
   { label: 'Salir', icon: iconsApp.exit2, action: logout },
 ]
 
+const isPendingCommunity = computed(
+  () => user.value?.community_id == null && user.value?.register_status === 'pending'
+)
+
 const visibleItems = computed(() => {
   return items.filter(item => {
+    // Sin comunidad solo se muestran inicio, perfil y salir.
+    if (isPendingCommunity.value) {
+      return !item.route || ['/dashboard', '/profile/menu'].includes(item.route)
+    }
     if (!item.roles) return true
     return item.roles.includes(user.value?.rol?.name?.toLowerCase())
   })

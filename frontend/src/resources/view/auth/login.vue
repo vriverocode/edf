@@ -141,11 +141,20 @@ const authLogin = async () => {
       disableBiometric()
     }
 
+    const needsCommunity =
+      authServices.user?.community_id == null &&
+      authServices.user?.register_status === 'pending'
+
     completed = true
-    showNotify(notification.type, notification.text)
+    showNotify(
+      needsCommunity ? 'warning' : notification.type,
+      needsCommunity
+        ? 'Ingresa el código de tu comunidad para continuar'
+        : notification.text
+    )
     setTimeout(() => {
       loading.value = false
-      router.push('/dashboard')
+      router.push(needsCommunity ? '/register/comunidad' : '/dashboard')
     }, 1000)
   } catch (response) {
     const message = response?.data?.error || response?.error
@@ -191,8 +200,17 @@ const tryBiometricLogin = async ({ silent = false } = {}) => {
 
     await authServices.setSession(credentials.token)
 
-    showNotify('primary', 'Inicio de sesión correcto')
-    router.push('/dashboard')
+    const needsCommunity =
+      authServices.user?.community_id == null &&
+      authServices.user?.register_status === 'pending'
+
+    showNotify(
+      needsCommunity ? 'warning' : 'primary',
+      needsCommunity
+        ? 'Ingresa el código de tu comunidad para continuar'
+        : 'Inicio de sesión correcto'
+    )
+    router.push(needsCommunity ? '/register/comunidad' : '/dashboard')
     return true
   } catch (biometricError) {
     const cancelled = isBiometricCancel(biometricError)

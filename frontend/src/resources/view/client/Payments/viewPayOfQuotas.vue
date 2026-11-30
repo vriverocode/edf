@@ -28,7 +28,7 @@ const getUnitInfo = (type) => {
   if (type === 2) return { label: 'Estacionamiento' };
   if (type === 3) return { label: 'Depósito' };
   if (type === 4) return { label: 'Lavandería' };
-  return { label: 'Departamento' };
+  return { label: 'Unidad' };
 }
 
 const getData = () => {
@@ -200,8 +200,8 @@ onMounted(() => {
             <div v-for="quota in quotas" :key="quota.id" class="invoice-table__row">
               <div class="invoice-table__col invoice-table__col--unit">
                 <div>
-                  <div class="invoice-table__unit-label">{{ getUnitInfo(quota.departament?.type).label }}</div>
-                  <div class="invoice-table__unit-number">{{ quota.departament?.number }}</div>
+                  <div class="invoice-table__unit-label">{{ getUnitInfo(quota.unit?.type).label }}</div>
+                  <div class="invoice-table__unit-number">{{ quota.unit?.number }}</div>
                 </div>
               </div>
               <div v-if="isMultiPeriod" class="invoice-table__col invoice-table__col--month">

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 //     }
 
 //     $quotas = Quota::with([
-//         'departament.owner',
+//         'unit.owner',
 //         'waterReading',
 //         'pays' => function ($query) {
 //             $query->where('status', 2)

@@ -15,10 +15,10 @@ class MultaController extends Controller
 {
     public function index(Request $request)
     {
-        $multas = Multa::with(['rule', 'departament.owner'])->orderBy('created_at', 'desc');
+        $multas = Multa::with(['rule', 'unit.owner'])->orderBy('created_at', 'desc');
 
-        if ($request->filled('departament_id')) {
-            $multas->where('departament_id', intval($request->departament_id));
+        if ($request->filled('unit_id')) {
+            $multas->where('unit_id', intval($request->unit_id));
         }
 
         if ($request->filled('rule_id')) {
@@ -37,7 +37,7 @@ class MultaController extends Controller
             $search = $request->search;
             $multas->where(function ($q) use ($search) {
                 $q->where('description', 'like', "%{$search}%")
-                    ->orWhereHas('departament', fn ($qd) => $qd->where('number', 'like', "%{$search}%"));
+                    ->orWhereHas('unit', fn ($qd) => $qd->where('number', 'like', "%{$search}%"));
             });
         }
 
@@ -63,7 +63,7 @@ class MultaController extends Controller
 
     public function multaById($id)
     {
-        $multa = Multa::with(['rule', 'departament.owner', 'quotas'])->find($id);
+        $multa = Multa::with(['rule', 'unit.owner', 'quotas'])->find($id);
 
         if (! $multa) {
             return $this->returnFail(404, 'Multa no encontrada');
@@ -91,7 +91,7 @@ class MultaController extends Controller
 
         $multa = Multa::create([
             'rule_id' => $request->rule_id,
-            'departament_id' => $request->departament_id,
+            'unit_id' => $request->unit_id,
             'type' => $request->type ?? 1,
             'description' => $request->description,
             'incident_date' => $request->incident_date,
@@ -106,7 +106,7 @@ class MultaController extends Controller
 
         $this->updateExistingQuotas($multa);
 
-        return $this->returnSuccess(200, $multa->load('departament'));
+        return $this->returnSuccess(200, $multa->load('unit'));
     }
 
     public function update(Request $request, $id)
@@ -129,7 +129,7 @@ class MultaController extends Controller
 
         $multa->update([
             'rule_id' => $request->has('rule_id') ? $request->rule_id : $multa->rule_id,
-            'departament_id' => $request->has('departament_id') ? $request->departament_id : $multa->departament_id,
+            'unit_id' => $request->has('unit_id') ? $request->unit_id : $multa->unit_id,
             'type' => $request->has('type') ? $request->type : $multa->type,
             'description' => $request->has('description') ? $request->description : $multa->description,
             'incident_date' => $request->has('incident_date') ? $request->incident_date : $multa->incident_date,
@@ -172,7 +172,7 @@ class MultaController extends Controller
         }
 
         $existingQuotas = DB::table('quotas')
-            ->where('departament_id', $multa->departament_id)
+            ->where('unit_id', $multa->unit_id)
             ->whereRaw('(year * 12 + month) >= ? * 12 + ?', [$multa->start_year, $multa->start_month])
             ->whereRaw('(year * 12 + month) < ? * 12 + ?', [
                 $multa->start_year + (int) (($multa->start_month + $multa->installments - 1) / 12),
@@ -210,9 +210,9 @@ class MultaController extends Controller
     private function recalculateQuotaExtraAmount(int $quotaId): void
     {
         $totalCharges = DB::table('charge_quota')
-            ->join('department_charges', 'department_charges.id', '=', 'charge_quota.department_charge_id')
+            ->join('unit_charges', 'unit_charges.id', '=', 'charge_quota.unit_charge_id')
             ->where('charge_quota.quota_id', $quotaId)
-            ->sum('department_charges.monthly_amount');
+            ->sum('unit_charges.monthly_amount');
 
         $multasLinked = DB::table('multa_quota')
             ->join('multas', 'multas.id', '=', 'multa_quota.multa_id')
@@ -241,7 +241,7 @@ class MultaController extends Controller
     {
         $baseRules = [
             'rule_id' => ['nullable', 'integer'],
-            'departament_id' => ['required', 'integer'],
+            'unit_id' => ['required', 'integer'],
             'type' => ['nullable', 'integer'],
             'description' => ['required', 'string'],
             'incident_date' => ['required', 'date'],
@@ -262,8 +262,8 @@ class MultaController extends Controller
         }
 
         $messages = [
-            'departament_id.required' => 'El departamento es requerido.',
-            'departament_id.integer' => 'El departamento no es válido.',
+            'unit_id.required' => 'La unidad es requerido.',
+            'unit_id.integer' => 'La unidad no es válido.',
             'description.required' => 'La descripción es requerida.',
             'incident_date.required' => 'La fecha del incidente es requerida.',
             'incident_date.date' => 'La fecha del incidente no es válida.',

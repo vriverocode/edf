@@ -20,8 +20,7 @@ const errorMessage = ref('')
 const user = reactive({
   name: '',
   email: '',
-  unidad: '',
-  urbanismo: '',
+  community: '',
 })
 
 const password = ref('')
@@ -83,8 +82,7 @@ const validateLink = async () => {
     const data = response?.data ?? {}
     user.name = data.name || ''
     user.email = data.email || email.value
-    user.unidad = data.unidad || ''
-    user.urbanismo = data.urbanismo?.nombre || ''
+    user.community = data.community?.name || ''
     email.value = user.email
     valid.value = true
   } catch (error) {
@@ -218,13 +216,9 @@ onMounted(validateLink)
               <span class="font-bold">Residente:</span>
               {{ user.name }}
             </p>
-            <p>
-              <span class="font-bold">Unidad:</span>
-              {{ user.unidad }}
-            </p>
-            <p v-if="user.urbanismo">
-              <span class="font-bold">Urbanismo:</span>
-              {{ user.urbanismo }}
+            <p v-if="user.community">
+              <span class="font-bold">Comunidad:</span>
+              {{ user.community }}
             </p>
             <p>
               <span class="font-bold">Correo:</span>

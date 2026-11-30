@@ -39,7 +39,7 @@ class CheckUserMorosos extends Command
     private function getOverduePendingQuotas()
     {
         return Quota::pastDue()
-            ->with('departament.owner', 'responsiblePivot.user')
+            ->with('unit.owner', 'responsiblePivot.user')
             ->get();
     }
 
@@ -61,7 +61,7 @@ class CheckUserMorosos extends Command
 
     private function getResponsibleUserId(Quota $quota): ?int
     {
-        return $quota->responsiblePivot?->user?->id ?? $quota->departament?->owner?->id;
+        return $quota->responsiblePivot?->user?->id ?? $quota->unit?->owner?->id;
     }
 
     private function markMorosos(array $qualifyingUserIds): void

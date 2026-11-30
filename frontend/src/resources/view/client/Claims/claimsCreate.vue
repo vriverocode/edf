@@ -25,7 +25,7 @@ const form = ref({
   apellidos: '',
   doctype: null,
   document: '',
-  departamento: '',
+  unidad: '',
   provincia: '',
   distrito: '',
   direccion: '',
@@ -109,7 +109,7 @@ const onSubmit = () => {
   payload.append('fullname', fullname)
   payload.append('doctype', form.value.doctype)
   payload.append('document', form.value.document)
-  payload.append('departamento', form.value.departamento)
+  payload.append('unidad', form.value.unidad)
   payload.append('provincia', form.value.provincia)
   payload.append('distrito', form.value.distrito)
   payload.append('direccion', form.value.direccion)
@@ -286,16 +286,16 @@ const onSubmit = () => {
             />
           </div>
   
-          <!-- Departamento -->
+          <!-- Unidad -->
           <div class="col-12">
-            <div class="text-subtitle2 text-bold text-blue-grey-8 q-mb-xs">Departamento *</div>
+            <div class="text-subtitle2 text-bold text-blue-grey-8 q-mb-xs">Unidad *</div>
             <q-input
-              v-model="form.departamento"
+              v-model="form.unidad"
               borderless dense clearable
               class="form__inputsR bg-white" color="primary"
               placeholder="Lima"
               lazy-rules
-              :rules="[val => (val && val.length > 0) || 'Ingresa el departamento']"
+              :rules="[val => (val && val.length > 0) || 'Ingresa la unidad']"
             />
           </div>
   

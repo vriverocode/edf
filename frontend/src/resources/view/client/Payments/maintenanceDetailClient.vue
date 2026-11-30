@@ -65,7 +65,7 @@ onMounted(() => {
           Mantenimiento - {{ monthLabel(detail.month) }} {{ detail.year }}
         </div>
         <div class="text-grey-7 mt-1">
-          Dpto: {{ detail.departament?.number || '-' }}
+          Dpto: {{ detail.unit?.number || '-' }}
         </div>
 
         <div class="mt-5 space-y-3">

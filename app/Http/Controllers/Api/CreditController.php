@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CreditTransaction;
-use App\Models\Departament;
 use App\Models\Pay;
 use App\Models\Rol;
+use App\Models\Unit;
 use App\Services\CreditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,9 +27,9 @@ class CreditController extends Controller
 
     private function getBalanceSingle(CreditService $creditService, int $id, Request $request)
     {
-        $dept = Departament::find($id);
+        $dept = Unit::find($id);
         if (! $dept) {
-            return $this->returnFail(404, 'Departamento no encontrado');
+            return $this->returnFail(404, 'Unidad no encontrada');
         }
 
         $user = $request->user();
@@ -49,7 +49,7 @@ class CreditController extends Controller
         $balance = $creditService->getBalance($dept, $month, $year);
 
         return $this->returnSuccess(200, [
-            'departament' => $dept,
+            'unit' => $dept,
             'balance' => $balance,
         ]);
     }
@@ -58,22 +58,22 @@ class CreditController extends Controller
     {
         $ids = $request->input('ids', []);
         if (empty($ids)) {
-            return $this->returnFail(422, 'Se requiere al menos un ID de departamento');
+            return $this->returnFail(422, 'Se requiere al menos un ID de unidad');
         }
 
         $ids = array_map('intval', $ids);
         $month = $request->filled('month') ? (int) $request->input('month') : null;
         $year = $request->filled('year') ? (int) $request->input('year') : null;
-        $result = $creditService->getBalanceForDepartments($ids, $month, $year);
+        $result = $creditService->getBalanceForUnits($ids, $month, $year);
 
         return $this->returnSuccess(200, $result);
     }
 
     public function getTransactions(Request $request, int $id)
     {
-        $dept = Departament::find($id);
+        $dept = Unit::find($id);
         if (! $dept) {
-            return $this->returnFail(404, 'Departamento no encontrado');
+            return $this->returnFail(404, 'Unidad no encontrada');
         }
 
         $user = $request->user();
@@ -101,14 +101,14 @@ class CreditController extends Controller
         $balances = $creditService->getAllWithBalance($search);
 
         $result = $balances->sortBy(function ($balance) {
-            return $balance->departament->inter_number;
+            return $balance->unit->inter_number;
         })->map(function ($balance) {
-            $dept = $balance->departament;
+            $dept = $balance->unit;
             $owner = $dept->owner ?? $dept->availableOwner;
 
             return [
                 'id' => (int) $balance->id,
-                'departament_id' => $dept->id,
+                'unit_id' => $dept->id,
                 'number' => $dept->number,
                 'type' => $dept->type,
                 'owner_name' => $owner?->name ?? '—',
@@ -130,7 +130,7 @@ class CreditController extends Controller
     {
         $creditService = new CreditService;
 
-        $filters = $request->only(['departament_id', 'type', 'date_from', 'date_to', 'per_page']);
+        $filters = $request->only(['unit_id', 'type', 'date_from', 'date_to', 'per_page']);
         $paginator = $creditService->getAllTransactions($filters);
 
         return $this->returnSuccess(200, $paginator);
@@ -141,21 +141,21 @@ class CreditController extends Controller
         $payments = Pay::query()
             ->where('type', 1)
             ->whereIn('status', [1, 3])
-            ->with(['user', 'quotas.departament', 'payMethod'])
+            ->with(['user', 'quotas.unit', 'payMethod'])
             ->orderByDesc('created_at')
             ->get()
             ->map(function ($pay) {
                 $quotas = $pay->quotas;
-                $deptNumbers = $quotas->pluck('departament.number')->filter()->unique()->implode(', ');
-                $deptIds = $quotas->pluck('departament_id')->filter()->unique()->values()->all();
+                $deptNumbers = $quotas->pluck('unit.number')->filter()->unique()->implode(', ');
+                $deptIds = $quotas->pluck('unit_id')->filter()->unique()->values()->all();
                 $userName = $pay->user?->name ?? '—';
 
                 return [
                     'id' => $pay->id,
                     'pay_id' => $pay->pay_id,
                     'user_name' => $userName,
-                    'departament_numbers' => $deptNumbers ?: '—',
-                    'departament_ids' => $deptIds,
+                    'unit_numbers' => $deptNumbers ?: '—',
+                    'unit_ids' => $deptIds,
                     'amount' => (float) $pay->amount,
                     'reference' => $pay->reference ?? '—',
                     'status' => $pay->status,
@@ -187,7 +187,7 @@ class CreditController extends Controller
         $creditMonth = (int) $request->applicable_month;
         $creditYear = (int) $request->applicable_year;
 
-        $pay = Pay::with(['quotas.departament'])->find($request->pay_id);
+        $pay = Pay::with(['quotas.unit'])->find($request->pay_id);
 
         if ((int) $pay->type !== 1) {
             return $this->returnFail(422, 'El pago seleccionado no es una cuota.');
@@ -204,10 +204,10 @@ class CreditController extends Controller
             return $this->returnFail(422, 'El saldo a favor no puede ser mayor al monto del pago (S/. '.number_format($payAmount, 2).').');
         }
 
-        $deptIds = $pay->quotas->pluck('departament_id')->filter()->unique()->values()->all();
+        $deptIds = $pay->quotas->pluck('unit_id')->filter()->unique()->values()->all();
 
         if (empty($deptIds)) {
-            return $this->returnFail(422, 'El pago no tiene departamentos asociados.');
+            return $this->returnFail(422, 'El pago no tiene unidades asociadas.');
         }
 
         DB::beginTransaction();
@@ -222,7 +222,7 @@ class CreditController extends Controller
                     break;
                 }
 
-                $dept = Departament::find($deptId);
+                $dept = Unit::find($deptId);
                 if (! $dept) {
                     continue;
                 }
@@ -238,7 +238,7 @@ class CreditController extends Controller
                 $remaining = round($creditAmount - $appliedTotal, 2);
 
                 $assigned[] = [
-                    'departament_id' => (int) $dept->id,
+                    'unit_id' => (int) $dept->id,
                     'number' => $dept->number,
                     'month' => $creditMonth,
                     'year' => $creditYear,
@@ -248,7 +248,7 @@ class CreditController extends Controller
             if ($request->description) {
                 foreach ($deptIds as $deptId) {
                     CreditTransaction::where('pay_id', $pay->id)
-                        ->where('departament_id', $deptId)
+                        ->where('unit_id', $deptId)
                         ->where('type', CreditTransaction::TYPE_CREATED)
                         ->update(['description' => $request->description]);
                 }

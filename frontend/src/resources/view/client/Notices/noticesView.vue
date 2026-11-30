@@ -36,8 +36,8 @@ const setAttachImages = (source) => {
   attachImages.value = images;
 }
 const dataContactFormat = (dataString) => {
-  let {name, apartment} = JSON.parse(dataString);
-  return `${name} - ${apartment}`
+  let {name, unit} = JSON.parse(dataString);
+  return `${name} - ${unit}`
 }
 const setInViewUser = () => {
   useNoticeStore().setViewer(route.params.id)

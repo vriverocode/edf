@@ -2,26 +2,26 @@
 import { ref, computed, onMounted } from 'vue'
 import { Notify } from 'quasar'
 import { useMultaStore } from '@/services/store/multa.store'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
 const multaStore = useMultaStore()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 
 const isEdit = computed(() => !!route.params.id)
 const loading = ref(false)
 const saving = ref(false)
-const loadingDepartments = ref(false)
+const loadingUnits = ref(false)
 const loadingRules = ref(false)
 
-const departments = ref([])
-const filteredDepartments = ref([])
+const units = ref([])
+const filteredUnits = ref([])
 const rules = ref([])
 
 const form = ref({
-  departament_id: null,
+  unit_id: null,
   rule_id: null,
   description: '',
   incident_date: new Date().toISOString().substring(0, 10),
@@ -61,33 +61,33 @@ const onRuleSelected = (ruleId) => {
   }
 }
 
-const fetchDepartments = async () => {
-  loadingDepartments.value = true
+const fetchUnits = async () => {
+  loadingUnits.value = true
   try {
-    const res = await apartmentStore.getApartmentsByFind('')
-    departments.value = (res.data || []).map((d) => ({
+    const res = await unitStore.getUnitsByFind('')
+    units.value = (res.data || []).map((d) => ({
       label: `${d.number} — ${d.owner?.name || 'Sin propietario'}`,
       value: d.id,
     }))
-    filteredDepartments.value = departments.value
+    filteredUnits.value = units.value
   } catch (err) {
     console.error(err)
-    Notify.create({ color: 'negative', message: 'Error al cargar departamentos' })
+    Notify.create({ color: 'negative', message: 'Error al cargar unidades' })
   } finally {
-    loadingDepartments.value = false
+    loadingUnits.value = false
   }
 }
 
-const filterDepartments = (val, update) => {
+const filterUnits = (val, update) => {
   if (val === '') {
     update(() => {
-      filteredDepartments.value = departments.value
+      filteredUnits.value = units.value
     })
     return
   }
   update(() => {
     const needle = val.toLowerCase()
-    filteredDepartments.value = departments.value.filter(
+    filteredUnits.value = units.value.filter(
       (v) => v.label.toLowerCase().indexOf(needle) > -1
     )
   })
@@ -112,7 +112,7 @@ const fetchMulta = async () => {
     const res = await multaStore.getMultaById(route.params.id)
     const data = res.data
     form.value = {
-      departament_id: data.departament_id,
+      unit_id: data.unit_id,
       rule_id: data.rule_id,
       description: data.description,
       incident_date: data.incident_date ? data.incident_date.substring(0, 10) : new Date().toISOString().substring(0, 10),
@@ -131,7 +131,7 @@ const fetchMulta = async () => {
 }
 
 const submit = async () => {
-  if (!form.value.departament_id || !form.value.description || !form.value.amount) {
+  if (!form.value.unit_id || !form.value.description || !form.value.amount) {
     Notify.create({ color: 'negative', message: 'Completa todos los campos obligatorios (*)' })
     return
   }
@@ -139,7 +139,7 @@ const submit = async () => {
   saving.value = true
   try {
     const payload = {
-      departament_id: form.value.departament_id,
+      unit_id: form.value.unit_id,
       rule_id: form.value.rule_id || null,
       description: form.value.description,
       incident_date: form.value.incident_date,
@@ -167,7 +167,7 @@ const submit = async () => {
 }
 
 onMounted(async () => {
-  await Promise.all([fetchDepartments(), fetchRules()])
+  await Promise.all([fetchUnits(), fetchRules()])
   if (isEdit.value) {
     await fetchMulta()
   }
@@ -187,12 +187,12 @@ onMounted(async () => {
       <div v-else class="w-full" style="max-width: 900px;">
         <q-card flat class="rounded-xl border  p-4 md:p-6 bg-white">
           <div class="row q-col-gutter-md">
-            <!-- Departamento -->
+            <!-- Unidad -->
             <div class="col-12 col-md-6">
-              <label class="text-subtitle2 text-gray-700">Departamento sancionado *</label>
+              <label class="text-subtitle2 text-gray-700">Unidad sancionado *</label>
               <q-select
-                v-model="form.departament_id"
-                :options="filteredDepartments"
+                v-model="form.unit_id"
+                :options="filteredUnits"
                 dense
                 borderless
                 color="primary"
@@ -200,10 +200,10 @@ onMounted(async () => {
                 input-debounce="200"
                 emit-value
                 map-options
-                label="Seleccionar departamento..."
+                label="Seleccionar unidad..."
                 class="form__inputsList mt-1"
-                :loading="loadingDepartments"
-                @filter="filterDepartments"
+                :loading="loadingUnits"
+                @filter="filterUnits"
               />
             </div>
 
@@ -291,7 +291,7 @@ onMounted(async () => {
                   Cobro en cuota mensual
                 </div>
                 <div class="text-caption text-gray-600 mb-4">
-                  Esta multa se sumará automáticamente a la cuota de mantenimiento del departamento (mismo comportamiento que los cargos extra).
+                  Esta multa se sumará automáticamente a la cuota de mantenimiento dla unidad (mismo comportamiento que los cargos extra).
                 </div>
 
                 <div class="row q-col-gutter-md">

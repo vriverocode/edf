@@ -4,16 +4,16 @@ import { Notify } from 'quasar'
 import { useRouter } from 'vue-router'
 import { useQuotaStore } from '@/services/store/quota.store'
 import { useUserStore } from '@//services/store/users.store'
-import { useDepartmentChargeStore } from '@/services/store/departmentCharge.store'
+import { useUnitChargeStore } from '@/services/store/unitCharge.store'
 import { useAuthStore } from '@/services/store/auth.services'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 
 const router = useRouter()
 const quotaStore = useQuotaStore()
 const usersStore = useUserStore()
-const chargeStore = useDepartmentChargeStore()
+const chargeStore = useUnitChargeStore()
 const authStore = useAuthStore()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const saving = ref(false)
 const loadingUsers = ref(false)
 
@@ -52,7 +52,7 @@ const fetchUsers = async () => {
       const already = users.value.some(u => u.value === me.id)
       if (!already) {
         try {
-          const deptRes = await apartmentStore.getDepartmentsByOwner(me.id)
+          const deptRes = await unitStore.getUnitsByOwner(me.id)
           const units = (deptRes.data || []).map(d => ({
             id: d.id,
             number: d.number,
@@ -103,7 +103,7 @@ const onUserSelected = (userId) => {
   const user = users.value.find(u => u.value === userId)
   if (!user) return
   deptRows.value = (user.units || []).map(unit => ({
-    departament_id: unit.id,
+    unit_id: unit.id,
     number: unit.number,
     relation: unit.relation,
     total_amount: 0,
@@ -120,7 +120,7 @@ const deptSubtotal = (row) => {
   return (row.total_amount || 0) + chargesTotal
 }
 
-// Diálogo de gasto por departamento
+// Diálogo de gasto por unidad
 const chargeDialog = ref(false)
 const chargeDeptIndex = ref(null)
 const chargeTab = ref('new')
@@ -130,10 +130,10 @@ const loadingCharges = ref(false)
 const filteredCharges = ref([])
 const selectedExistingCharge = ref(null)
 
-const fetchExistingCharges = async (departamentId) => {
+const fetchExistingCharges = async (unitId) => {
   loadingCharges.value = true
   try {
-    const res = await chargeStore.getDepartmentCharges({ departament_id: departamentId, status: 1, per_page: 999 })
+    const res = await chargeStore.getUnitCharges({ unit_id: unitId, status: 1, per_page: 999 })
     const list = res.data?.data || res.data || []
     existingCharges.value = list.map(c => ({
       label: `${c.description} — S/. ${Number(c.monthly_amount).toFixed(2)}/mes (${c.paid_installments}/${c.installments})`,
@@ -173,7 +173,7 @@ const openChargeDialog = (deptIndex) => {
   selectedExistingCharge.value = null
   chargeTab.value = 'new'
   chargeDialog.value = true
-  const deptId = deptRows.value[deptIndex].departament_id
+  const deptId = deptRows.value[deptIndex].unit_id
   fetchExistingCharges(deptId)
 }
 
@@ -224,7 +224,7 @@ const submit = async () => {
   }
   const withAmount = deptRows.value.filter(r => r.total_amount > 0)
   if (!withAmount.length) {
-    Notify.create({ color: 'negative', message: 'Ingresa al menos un monto total en un departamento' })
+    Notify.create({ color: 'negative', message: 'Ingresa al menos un monto total en una unidad' })
     return
   }
 
@@ -234,8 +234,8 @@ const submit = async () => {
       user_id: selectedUser.value,
       month: selectedMonth.value,
       year: selectedYear.value,
-      departments: deptRows.value.map(r => ({
-        departament_id: r.departament_id,
+      units: deptRows.value.map(r => ({
+        unit_id: r.unit_id,
         total_amount: r.total_amount,
         water_amount: r.water_amount,
         charges: r.charges,
@@ -244,8 +244,8 @@ const submit = async () => {
     const res = await quotaStore.createQuotasBatch(payload)
     const { created, skipped } = res.data
     if (skipped && skipped.length) {
-      const skippedNums = skipped.map(s => s.number || s.departament_id).join(', ')
-      const reasons = skipped.map(s => `${s.number || s.departament_id}: ${s.reason}`).join('\n')
+      const skippedNums = skipped.map(s => s.number || s.unit_id).join(', ')
+      const reasons = skipped.map(s => `${s.number || s.unit_id}: ${s.reason}`).join('\n')
       Notify.create({
         color: 'negative',
         message: created > 0
@@ -322,8 +322,8 @@ onMounted(fetchUsers)
     </div>
 
     <div v-if="deptRows.length" class="q-mt-lg md:px-20 ">
-      <div class="text-h6 text-bold q-mb-sm">Departamentos</div>
-      <q-card flat bordered class="q-mb-md py-5" style="border-radius: 0.8rem;" v-for="(row, deptIndex) in deptRows" :key="row.departament_id">
+      <div class="text-h6 text-bold q-mb-sm">Unidades</div>
+      <q-card flat bordered class="q-mb-md py-5" style="border-radius: 0.8rem;" v-for="(row, deptIndex) in deptRows" :key="row.unit_id">
         <q-card-section class="row items-start q-pa-sm">
           <div class="col-12 col-md-1 md:pt-4">
             <div class="text-caption text-grey-7">Unidad</div>
@@ -408,7 +408,7 @@ onMounted(fetchUsers)
     </div>
 
     <div v-else-if="selectedUser" class="text-center text-grey-7 q-mt-xl">
-      Este usuario no tiene departamentos registrados
+      Este usuario no tiene unidades registrados
     </div>
 
     <q-dialog v-model="chargeDialog" persistent>
@@ -477,7 +477,7 @@ onMounted(fetchUsers)
               <template v-slot:no-option>
                 <q-item>
                   <q-item-section class="text-grey">
-                    {{ loadingCharges ? 'Cargando...' : 'No hay cargos activos para este departamento' }}
+                    {{ loadingCharges ? 'Cargando...' : 'No hay cargos activos para esta unidad' }}
                   </q-item-section>
                 </q-item>
               </template>

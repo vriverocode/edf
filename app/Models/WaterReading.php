@@ -9,7 +9,7 @@ class WaterReading extends Model
     //
     protected $table = 'water_readings';
 
-    protected $fillable = ['departament_id', 'month', 'year', 'previous_reading', 'current_reading', 'm3_price', 'photo', 'amount', 'is_initial', 'is_common'];
+    protected $fillable = ['unit_id', 'month', 'year', 'previous_reading', 'current_reading', 'm3_price', 'photo', 'amount', 'is_initial', 'is_common'];
 
     public $appends = ['month_label', 'consumption'];
 
@@ -39,9 +39,9 @@ class WaterReading extends Model
         return round((float) $this->current_reading - (float) $this->previous_reading, 3);
     }
 
-    public function departament()
+    public function unit()
     {
-        return $this->belongsTo(Departament::class, 'departament_id', 'id');
+        return $this->belongsTo(Unit::class, 'unit_id', 'id');
     }
 
     public function scopeCommon($query)
@@ -49,7 +49,7 @@ class WaterReading extends Model
         return $query->where('is_common', true);
     }
 
-    public function scopeForDepartment($query)
+    public function scopeForUnit($query)
     {
         return $query->where('is_common', false);
     }

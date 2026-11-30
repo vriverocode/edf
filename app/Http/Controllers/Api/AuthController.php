@@ -6,10 +6,11 @@ use App\Enums\RegistrationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\JoinCommunityRequest;
 use App\Http\Requests\Auth\RegisterResidentRequest;
+use App\Http\Requests\Auth\ValidateCommunityCodeRequest;
 use App\Mail\ResetPasswordMail;
-use App\Models\AccountActivationToken;
+use App\Models\Community;
 use App\Models\Rol;
-use App\Models\Urbanismo;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\UsernameGenerator;
 use Exception;
@@ -39,21 +40,25 @@ class AuthController extends Controller
             return $this->returnFail(505, 'Usuario Inactivo');
         }
 
-        if ($user->estado_registro !== RegistrationStatus::Activo) {
-            if ($user->urbanismo_id === null && $user->estado_registro === RegistrationStatus::Pendiente) {
-                return $this->returnFail(403, 'Completa tu registro ingresando el código de tu comunidad.');
-            }
+        if ($user->register_status !== RegistrationStatus::Active) {
+            // Un usuario registrado que aún no elige comunidad puede iniciar
+            // sesión: el frontend lo lleva a completar ese paso y, mientras
+            // tanto, solo puede acceder a inicio, perfil y unirse a comunidad.
+            $canJoinCommunity = $user->community_id === null
+                && $user->register_status === RegistrationStatus::Pending;
 
-            return $this->returnFail(403, match ($user->estado_registro) {
-                RegistrationStatus::Pendiente => 'Debes activar tu cuenta desde el enlace enviado a tu correo.',
-                RegistrationStatus::Cuarentena => 'Tu registro está pendiente de aprobación por la administración.',
-                RegistrationStatus::Suspendido => 'Tu cuenta está suspendida.',
-                default => 'Cuenta no habilitada.',
-            });
+            if (! $canJoinCommunity) {
+                return $this->returnFail(403, match ($user->register_status) {
+                    RegistrationStatus::Pending => 'Debes activar tu cuenta desde el enlace enviado a tu correo.',
+                    RegistrationStatus::Quarantine => 'Tu registro está pendiente de aprobación por la administración.',
+                    RegistrationStatus::Suspended => 'Tu cuenta está suspendida.',
+                    default => 'Cuenta no habilitada.',
+                });
+            }
         }
 
-        if ($user->urbanismo_id !== null && $user->urbanismo?->activo === false) {
-            return $this->returnFail(403, 'El urbanismo se encuentra inactivo.');
+        if ($user->community !== null && ! $user->community->isActive()) {
+            return $this->returnFail(403, 'La comunidad se encuentra inactiva.');
         }
 
         return $this->returnSuccess(
@@ -71,8 +76,8 @@ class AuthController extends Controller
 
         if ($existing) {
             $canResume = ! $existing->trashed()
-                && $existing->urbanismo_id === null
-                && $existing->estado_registro === RegistrationStatus::Pendiente
+                && $existing->community_id === null
+                && $existing->register_status === RegistrationStatus::Pending
                 && Hash::check($password, $existing->password);
 
             if (! $canResume) {
@@ -88,7 +93,7 @@ class AuthController extends Controller
                     'username' => UsernameGenerator::fromEmail($email),
                     'password' => $request->string('password')->toString(),
                     'rol_id' => Rol::PROPIETARIO,
-                    'estado_registro' => RegistrationStatus::Pendiente,
+                    'register_status' => RegistrationStatus::Pending,
                     'status' => 4,
                 ]);
             });
@@ -98,6 +103,8 @@ class AuthController extends Controller
 
         return $this->returnSuccess(201, [
             'message' => 'Cuenta creada. Ahora ingresa el código de tu comunidad.',
+            // La cuenta queda autenticada para completar el paso de comunidad.
+            'token' => $user->createToken($request->userAgent() ?? 'registration')->plainTextToken,
             'registration_token' => $plainToken,
             'expires_at' => now()->addDay()->toIso8601String(),
             'user' => [
@@ -108,40 +115,66 @@ class AuthController extends Controller
         ]);
     }
 
+    public function validateCommunityCode(ValidateCommunityCodeRequest $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user) {
+            return $this->returnFail(401, 'Debes iniciar sesión para unirte a una comunidad.');
+        }
+
+        if ($user->community_id !== null || $user->register_status !== RegistrationStatus::Pending) {
+            return $this->returnFail(422, 'Tu cuenta ya tiene una comunidad asignada.');
+        }
+
+        $community = Community::findByInvitationCode($request->string('invitation_code')->toString());
+
+        if (! $community || ! $community->isActive()) {
+            return $this->returnFail(422, 'Código de invitación inválido o comunidad inactiva.');
+        }
+
+        return $this->returnSuccess(200, [
+            'community' => $community->only(['id', 'name', 'logo_url']),
+            'blocks' => $this->blocksForCommunity($community),
+        ]);
+    }
+
     public function joinCommunity(JoinCommunityRequest $request): JsonResponse
     {
         $outcome = DB::transaction(function () use ($request) {
-            $token = AccountActivationToken::with('user')
-                ->where('token_hash', hash('sha256', $request->string('registration_token')->toString()))
-                ->where('purpose', 'registration')
-                ->lockForUpdate()
-                ->first();
+            // Se relee el usuario para no arrastrar atributos calculados que
+            // agrega /api/user al modelo en memoria.
+            $user = $request->user()?->fresh();
 
-            if (! $token || ! $token->isUsable()) {
-                return ['status' => 422, 'error' => 'El registro expiró o no es válido. Vuelve a crear tu cuenta.'];
+            if (! $user) {
+                return ['status' => 401, 'error' => 'Debes iniciar sesión para unirte a una comunidad.'];
             }
 
-            $user = $token->user;
-
-            if ($user->urbanismo_id !== null || $user->estado_registro !== RegistrationStatus::Pendiente) {
+            if ($user->community_id !== null || $user->register_status !== RegistrationStatus::Pending) {
                 return ['status' => 422, 'error' => 'Tu cuenta ya tiene una comunidad asignada.'];
             }
 
-            $urbanismo = Urbanismo::findByInvitationCode($request->string('codigo_invitacion')->toString());
+            $community = Community::findByInvitationCode($request->string('invitation_code')->toString());
 
-            if (! $urbanismo || ! $urbanismo->activo) {
-                return ['status' => 422, 'error' => 'Código de invitación inválido o urbanismo inactivo.'];
+            if (! $community || ! $community->isActive()) {
+                return ['status' => 422, 'error' => 'Código de invitación inválido o comunidad inactiva.'];
             }
 
+            $esInquilino = $request->string('tipo_residente')->toString() === 'inquilino';
+
             $user->forceFill([
-                'urbanismo_id' => $urbanismo->id,
-                'estado_registro' => RegistrationStatus::Cuarentena,
+                'community_id' => $community->id,
+                'phone' => $request->string('telefono_contacto')->toString(),
+                'rol_id' => $esInquilino ? Rol::INQUILINO : Rol::PROPIETARIO,
+                'register_status' => RegistrationStatus::Quarantine,
             ])->save();
 
-            $token->forceFill(['used_at' => now()])->save();
-            $user->activationTokens()->whereKeyNot($token->getKey())->delete();
+            // La cuenta queda pendiente de aprobación por la administración:
+            // se cierra la sesión para que no acceda hasta ser aprobada.
+            $user->tokens()->delete();
+            $user->activationTokens()->where('purpose', 'registration')->delete();
 
-            return ['urbanismo' => $urbanismo];
+            return ['community' => $community];
         });
 
         if (isset($outcome['error'])) {
@@ -149,10 +182,30 @@ class AuthController extends Controller
         }
 
         return $this->returnSuccess(200, [
-            'message' => 'Te uniste a la comunidad. Tu cuenta está pendiente de aprobación.',
-            'estado_registro' => RegistrationStatus::Cuarentena->value,
-            'urbanismo' => $outcome['urbanismo']->only(['id', 'nombre']),
+            'message' => 'Solicitud enviada. Tu acceso queda pendiente de aprobación por la administración.',
+            'register_status' => RegistrationStatus::Quarantine->value,
+            'community' => $outcome['community']->only(['id', 'name']),
         ]);
+    }
+
+    /**
+     * Torres o bloques conocidos de la comunidad (unidades ya registradas por
+     * sus propietarios). El formulario permite escribir uno nuevo si aún no
+     * existe.
+     *
+     * @return list<string>
+     */
+    private function blocksForCommunity(Community $community): array
+    {
+        return Unit::query()
+            ->where('type', Unit::TYPE_APARTMENT)
+            ->whereNotNull('block')
+            ->where('block', '<>', '')
+            ->whereHas('owner', fn ($query) => $query->where('community_id', $community->id))
+            ->distinct()
+            ->orderBy('block')
+            ->pluck('block')
+            ->all();
     }
 
     private function issueRegistrationToken(User $user): string

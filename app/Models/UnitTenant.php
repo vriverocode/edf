@@ -6,20 +6,20 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class PeoplesXDepartaments extends Model
+class UnitTenant extends Model
 {
-    protected $table = 'peoples_x_departments';
+    protected $table = 'unit_tenants';
 
-    protected $fillable = ['user_id', 'departament_id', 'type', 'created_by'];
+    protected $fillable = ['user_id', 'unit_id', 'type', 'created_by'];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function createdBy(): BelongsTo
@@ -29,6 +29,6 @@ class PeoplesXDepartaments extends Model
 
     public function quotas(): HasMany
     {
-        return $this->hasMany(Quota::class, 'peoples_x_departments_id');
+        return $this->hasMany(Quota::class, 'unit_tenant_id');
     }
 }

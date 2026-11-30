@@ -4,27 +4,27 @@ namespace App\Services;
 
 use App\Models\CreditBalance;
 use App\Models\CreditTransaction;
-use App\Models\Departament;
 use App\Models\Pay;
 use App\Models\Quota;
+use App\Models\Unit;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 class CreditService
 {
-    public function getBalance(Departament $dept, ?int $month = null, ?int $year = null): float
+    public function getBalance(Unit $dept, ?int $month = null, ?int $year = null): float
     {
-        return $this->getBalanceForDepartments([$dept->id], $month, $year)['total'];
+        return $this->getBalanceForUnits([$dept->id], $month, $year)['total'];
     }
 
-    public function getBalanceForDepartments(array $deptIds, ?int $month = null, ?int $year = null): array
+    public function getBalanceForUnits(array $deptIds, ?int $month = null, ?int $year = null): array
     {
         if (empty($deptIds)) {
             return ['total' => 0.0, 'detail' => [], 'items' => collect()];
         }
 
-        $query = CreditBalance::whereIn('departament_id', $deptIds)->where('balance', '>', 0);
+        $query = CreditBalance::whereIn('unit_id', $deptIds)->where('balance', '>', 0);
 
         // Filtro por periodo: un saldo solo es elegible en su mes/año exacto.
         if ($month !== null) {
@@ -39,7 +39,7 @@ class CreditService
         $balances = $query->get();
         $total = round((float) $balances->sum('balance'), 2);
 
-        $detail = $balances->groupBy('departament_id')
+        $detail = $balances->groupBy('unit_id')
             ->map(fn ($rows) => round((float) $rows->sum('balance'), 2))
             ->map(fn ($v) => (float) $v)
             ->toArray();
@@ -52,7 +52,7 @@ class CreditService
         }
 
         $items = $balances->map(fn ($b) => [
-            'departament_id' => (int) $b->departament_id,
+            'unit_id' => (int) $b->unit_id,
             'balance' => (float) $b->balance,
             'applicable_month' => (int) $b->applicable_month,
             'applicable_year' => $b->applicable_year !== null ? (int) $b->applicable_year : null,
@@ -63,7 +63,7 @@ class CreditService
 
     /**
      * Saldo a favor aplicable a las cuotas pendientes (status 1) de los
-     * departamentos dados: por cada depto se suman los créditos cuyo
+     * unidades dados: por cada depto se suman los créditos cuyo
      * mes/año coincide con el de alguna cuota pendiente, con tope al saldo
      * pendiente de ese depto (un crédito solo descuenta la cuota de su depto).
      */
@@ -73,16 +73,16 @@ class CreditService
             return 0.0;
         }
 
-        $pending = Quota::whereIn('departament_id', $deptIds)
+        $pending = Quota::whereIn('unit_id', $deptIds)
             ->where('status', 1)
             ->whereNotNull('month')
-            ->get(['departament_id', 'month', 'year', 'due_date']);
+            ->get(['unit_id', 'month', 'year', 'due_date']);
 
         if ($pending->isEmpty()) {
             return 0.0;
         }
 
-        $periodsByDept = $pending->groupBy('departament_id')->map(function ($quotas) {
+        $periodsByDept = $pending->groupBy('unit_id')->map(function ($quotas) {
             return $quotas->map(function (Quota $quota) {
                 $year = $quota->year !== null && $quota->year !== ''
                     ? (int) $quota->year
@@ -92,15 +92,15 @@ class CreditService
             })->unique()->values();
         });
 
-        $pendingByDept = $pending->groupBy('departament_id')
+        $pendingByDept = $pending->groupBy('unit_id')
             ->map(fn ($quotas) => round((float) $quotas->sum('amount'), 2));
 
-        $balances = CreditBalance::whereIn('departament_id', array_keys($periodsByDept->all()))
+        $balances = CreditBalance::whereIn('unit_id', array_keys($periodsByDept->all()))
             ->where('balance', '>', 0)
             ->get();
 
         $total = 0.0;
-        foreach ($balances->groupBy('departament_id') as $deptId => $rows) {
+        foreach ($balances->groupBy('unit_id') as $deptId => $rows) {
             $periods = $periodsByDept->get($deptId) ?? collect();
             if ($periods->isEmpty()) {
                 continue;
@@ -124,18 +124,18 @@ class CreditService
 
     /**
      * Primer mes calendario posterior a $fromDate que NO tenga cuota creada
-     * para el departamento. Ej.: pago 15/09 → candidate Oct; si Oct ya tiene
+     * para la unidad. Ej.: pago 15/09 → candidate Oct; si Oct ya tiene
      * cuota → Nov, y así sucesivamente (máx. 24 meses de búsqueda).
      *
      * @param  \DateTimeInterface|string  $fromDate  fecha del pago (día de pago)
      * @return array{0: int, 1: int} [month, year]
      */
-    public function nextMonthWithoutQuota(Departament $dept, $fromDate): array
+    public function nextMonthWithoutQuota(Unit $dept, $fromDate): array
     {
         $cursor = Carbon::parse($fromDate ?? now())->startOfMonth()->addMonth();
 
         for ($i = 0; $i < 24; $i++) {
-            $exists = Quota::where('departament_id', $dept->id)
+            $exists = Quota::where('unit_id', $dept->id)
                 ->where('month', $cursor->month)
                 ->where(function ($q) use ($cursor) {
                     $q->where('year', $cursor->year)
@@ -153,7 +153,7 @@ class CreditService
         return [(int) $cursor->month, (int) $cursor->year];
     }
 
-    public function createCredit(Departament $dept, float $amount, Pay $pay, int $month, int $year): CreditBalance
+    public function createCredit(Unit $dept, float $amount, Pay $pay, int $month, int $year): CreditBalance
     {
         if ($amount <= 0) {
             throw new \InvalidArgumentException('El monto del crédito debe ser mayor a 0.');
@@ -165,7 +165,7 @@ class CreditService
 
         $creditBalance = CreditBalance::firstOrCreate(
             [
-                'departament_id' => $dept->id,
+                'unit_id' => $dept->id,
                 'applicable_month' => (int) $month,
                 'applicable_year' => (int) $year,
             ],
@@ -176,7 +176,7 @@ class CreditService
         $creditBalance->update(['balance' => $newBalance]);
 
         CreditTransaction::create([
-            'departament_id' => $dept->id,
+            'unit_id' => $dept->id,
             'type' => CreditTransaction::TYPE_CREATED,
             'amount' => round($amount, 2),
             'balance_after' => $newBalance,
@@ -188,7 +188,7 @@ class CreditService
         return $creditBalance;
     }
 
-    public function applyCredit(Departament $dept, Quota $quota, Pay $pay, ?float $amount = null): float
+    public function applyCredit(Unit $dept, Quota $quota, Pay $pay, ?float $amount = null): float
     {
         $month = (int) $quota->month;
         $year = (int) ($quota->year ?? Carbon::parse($quota->due_date)->year ?? Carbon::now()->year);
@@ -223,7 +223,7 @@ class CreditService
             $creditBalance->update(['balance' => $newBalance]);
 
             CreditTransaction::create([
-                'departament_id' => $dept->id,
+                'unit_id' => $dept->id,
                 'type' => CreditTransaction::TYPE_APPLIED,
                 'amount' => $applied,
                 'balance_after' => $newBalance,
@@ -271,7 +271,7 @@ class CreditService
         $total = 0.0;
         foreach ($byPeriod as $periodKey => $rows) {
             [$month, $year] = array_map('intval', explode('|', $periodKey));
-            $detail = $this->getBalanceForDepartments(
+            $detail = $this->getBalanceForUnits(
                 array_column($rows, 'dept_id'),
                 $month,
                 $year
@@ -295,7 +295,7 @@ class CreditService
             if (! $quota->isMonthly()) {
                 continue;
             }
-            $key = (int) $quota->departament_id.'|'.(int) $quota->month.'|'.$quota->resolvedYear();
+            $key = (int) $quota->unit_id.'|'.(int) $quota->month.'|'.$quota->resolvedYear();
             $amounts[$key] = round(($amounts[$key] ?? 0) + (float) $quota->amount, 2);
         }
 
@@ -341,7 +341,7 @@ class CreditService
 
             [$deptId, $month, $year] = array_map('intval', explode('|', $key));
 
-            $dept = Departament::find($deptId);
+            $dept = Unit::find($deptId);
             if (! $dept) {
                 continue;
             }
@@ -370,7 +370,7 @@ class CreditService
                 $creditBalance->update(['balance' => $newBalance]);
 
                 CreditTransaction::create([
-                    'departament_id' => $deptId,
+                    'unit_id' => $deptId,
                     'type' => CreditTransaction::TYPE_APPLIED,
                     'amount' => $applied,
                     'balance_after' => $newBalance,
@@ -388,9 +388,9 @@ class CreditService
         return round($totalApplied, 2);
     }
 
-    public function getHistory(Departament $dept): Collection
+    public function getHistory(Unit $dept): Collection
     {
-        return CreditTransaction::where('departament_id', $dept->id)
+        return CreditTransaction::where('unit_id', $dept->id)
             ->with(['pay', 'quota'])
             ->orderByDesc('created_at')
             ->get();
@@ -404,9 +404,9 @@ class CreditService
     public function getAllWithBalance(?string $search = null): Collection
     {
         return CreditBalance::where('balance', '>', 0)
-            ->with(['departament.owner', 'departament.availableOwner'])
+            ->with(['unit.owner', 'unit.availableOwner'])
             ->when($search, function ($query, $search) {
-                $query->whereHas('departament', function ($q) use ($search) {
+                $query->whereHas('unit', function ($q) use ($search) {
                     $q->where('number', 'like', "%{$search}%")
                         ->orWhereHas('owner', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
                 });
@@ -417,11 +417,11 @@ class CreditService
 
     public function getAllTransactions(array $filters = []): LengthAwarePaginator
     {
-        $query = CreditTransaction::with(['departament.owner', 'pay', 'quota'])
+        $query = CreditTransaction::with(['unit.owner', 'pay', 'quota'])
             ->orderByDesc('created_at');
 
-        if (! empty($filters['departament_id'])) {
-            $query->where('departament_id', $filters['departament_id']);
+        if (! empty($filters['unit_id'])) {
+            $query->where('unit_id', $filters['unit_id']);
         }
 
         if (! empty($filters['type'])) {
@@ -441,7 +441,7 @@ class CreditService
 
     private function eligibleBalancesFor(array $deptIds, int $month, int $year)
     {
-        return CreditBalance::whereIn('departament_id', $deptIds)
+        return CreditBalance::whereIn('unit_id', $deptIds)
             ->where('balance', '>', 0)
             ->where('applicable_month', $month)
             ->where(function ($q) use ($year) {

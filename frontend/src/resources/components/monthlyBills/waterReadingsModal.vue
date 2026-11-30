@@ -115,7 +115,7 @@ watch(dialogVisible, (open) => {
       <div v-else>
         <div class="readings-list" style="max-height: 350px; overflow-y: auto;">
           <div class="row items-center text-caption text-weight-bold text-grey-8 q-pa-sm q-mb-xs readings-header">
-            <div class="col-4">Departamento</div>
+            <div class="col-4">Unidad</div>
             <div class="col text-center">Lect. anterior</div>
             <div class="col text-center">Lect. actual</div>
             <div class="col text-center">Consumo (m³)</div>
@@ -127,7 +127,7 @@ watch(dialogVisible, (open) => {
             class="reading-item row items-center q-pa-sm q-mb-xs"
           >
             <div class="col-4 text-body2 text-black text-weight-medium">
-              {{ reading.department_name }}
+              {{ reading.unit_name }}
             </div>
             <div class="col text-center text-body2 text-grey-7">
               {{ formatNumber(reading.previous_reading) }}

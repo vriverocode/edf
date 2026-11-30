@@ -11,7 +11,7 @@ class Expense extends Model
 
     protected $fillable = [
         'provider_id',
-        'departament_id',
+        'unit_id',
         'service_category_id',
         'monthly_bill_id',
         'invoice_number',
@@ -41,14 +41,14 @@ class Expense extends Model
         return $this->belongsTo(Provider::class);
     }
 
-    public function departament()
+    public function unit()
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
-    public function departmentCharges()
+    public function unitCharges()
     {
-        return $this->hasMany(DepartmentCharge::class);
+        return $this->hasMany(UnitCharge::class);
     }
 
     public function serviceCategory()

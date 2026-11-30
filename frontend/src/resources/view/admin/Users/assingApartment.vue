@@ -3,22 +3,22 @@
 import { onMounted, ref, watch} from 'vue';
 import { Notify } from 'quasar'
 import { useUserStore } from '@/services/store/users.store';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import { useRoute, useRouter } from 'vue-router';
   const router = useRouter()
   const userStore = useUserStore()
-  const apartmentStore = useApartmentStore()
-  const apartmentsOptions = ref([])
-  const getAvailableApartaments = () => {
-    apartmentStore.getApartmentsByFind('available')
+  const unitStore = useUnitStore()
+  const unitsOptions = ref([])
+  const getAvailableUnits = () => {
+    unitStore.getUnitsByFind('available')
     .then((response) => {
       console.error(response)
 
 
-      apartmentsOptions.value = [
+      unitsOptions.value = [
         {
           id:0,
-          number:'Selecciona un departamento'
+          number:'Selecciona una unidad'
         },
         ...response.data
       ]
@@ -28,22 +28,22 @@ import { useRoute, useRouter } from 'vue-router';
   const loading = ref(false)
   const formData = ref({
     user: route.params.id,
-    apartment: {
+    unit: {
       id:0,
-      number:'Selecciona un departamento'
+      number:'Selecciona una unidad'
     },
-    idApartament:0
+    unitId:0
   })
 
-  const assingApartment = () => {
+  const assignUnit = () => {
 
     loading.value = true 
 
-    formData.value.idApartament = formData.value.apartment.id
+    formData.value.unitId = formData.value.unit.id
 
-    userStore.assingApartment(formData.value)
+    userStore.assignUnit(formData.value)
     .then((response) =>{
-      showNotify('positive', 'Departamento asignado con exito')
+      showNotify('positive', 'Unidad asignado con exito')
       setTimeout(() => {
         loading.value = false
         router.go(-1)
@@ -69,7 +69,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 
   onMounted(() => {
-    getAvailableApartaments()
+    getAvailableUnits()
   })
   
 </script>
@@ -79,21 +79,21 @@ import { useRoute, useRouter } from 'vue-router';
     Asignación del inmobiliario
   </div>
   <q-form
-  @submit="assingApartment()"
+  @submit="assignUnit()"
   class="h-full"
   >
     <div class="flex w-full h-5/6 column justify-between">
       <div class="my-1 px-2 md:px-12 w-full">
         <div class="text-subtitle2 text-bold text-black">
-          Selecciona el departamento
+          Selecciona la unidad
         </div>
         <q-select
           borderless
           class="form__inputsR mt-2"
-          v-model="formData.apartment"
+          v-model="formData.unit"
           option-value="id"
           option-label="number"
-          :options="apartmentsOptions"
+          :options="unitsOptions"
           behavior="menu"
         >
 

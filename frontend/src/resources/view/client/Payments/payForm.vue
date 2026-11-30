@@ -28,7 +28,7 @@ const myLocale = {
 const getUnitInfo = (type) => {
   if (type === 2) return { name: 'Estacionamiento', icon: '🚗' };
   if (type === 3) return { name: 'Depósito', icon: '📦' };
-  return { name: 'Departamento', icon: '🏢' };
+  return { name: 'Unidad', icon: '🏢' };
 }
 const route = useRoute()
 const router = useRouter()
@@ -156,7 +156,7 @@ const creditByPeriod = ref({})
 
 const round2 = (n) => Math.round(n * 100) / 100
 
-const rowDeptId = (row) => row?.departament?.id || row?.departament_id || null
+const rowDeptId = (row) => row?.unit?.id || row?.unit_id || null
 
 const creditAllocations = computed(() => {
   const rows = []
@@ -213,7 +213,7 @@ const maintenanceParticipation = computed(() => {
     return toPay.value.breakdown.reduce((sum, item) => sum + safeAmount(item.participation), 0)
   }
   return safeAmount(
-    toPay.value?.maintenance_participation_percentage ?? toPay.value?.departament?.participation_percentage
+    toPay.value?.maintenance_participation_percentage ?? toPay.value?.unit?.participation_percentage
   )
 })
 const maintenanceBudget = computed(() => safeAmount(toPay.value?.maintenance_budget_total))
@@ -378,10 +378,10 @@ const fetchAllQuotasByIds = async (ids) => {
 
     const breakdown = quotas.map(q => ({
       ...q,
-      participation: Number(q.departament?.participation_percentage ?? 0),
-      unit_number: q.departament?.number ?? q.number,
+      participation: Number(q.unit?.participation_percentage ?? 0),
+      unit_number: q.unit?.number ?? q.number,
       unit_type: q.type ?? 1,
-      department_charges: q.department_charges ?? [],
+      unit_charges: q.unit_charges ?? [],
     }))
 
     toPay.value = {
@@ -415,10 +415,10 @@ const fetchCreditBalance = async () => {
     const deptIds = []
     if (toPay.value.breakdown && toPay.value.breakdown.length) {
       toPay.value.breakdown.forEach(item => {
-        if (item.departament?.id) deptIds.push(item.departament.id)
+        if (item.unit?.id) deptIds.push(item.unit.id)
       })
-    } else if (toPay.value.departament_id) {
-      deptIds.push(toPay.value.departament_id)
+    } else if (toPay.value.unit_id) {
+      deptIds.push(toPay.value.unit_id)
     }
     if (deptIds.length === 0) {
       return
@@ -427,7 +427,7 @@ const fetchCreditBalance = async () => {
     const uniqueIds = [...new Set(deptIds)]
     const periods = quotaPeriods.value
     const results = await Promise.all(
-      periods.map(p => payStore.getCreditBalanceForDepartments(uniqueIds, p.month, p.year)),
+      periods.map(p => payStore.getCreditBalanceForUnits(uniqueIds, p.month, p.year)),
     )
     const byPeriod = {}
     let total = 0
@@ -698,8 +698,8 @@ watch(step, (toStep, fromStep) => {
                       <span>Monto</span>
                       <span>{{ amountPrefix }} {{ item.maintenanceAmount.toFixed(2) }}</span>
                     </div>
-                    <div v-if="item.department_charges?.length" class="mt-2 pl-2">
-                      <div v-for="charge in item.department_charges" :key="'bcharge-' + charge.id"
+                    <div v-if="item.unit_charges?.length" class="mt-2 pl-2">
+                      <div v-for="charge in item.unit_charges" :key="'bcharge-' + charge.id"
                         class="py-1" style="border-bottom: 1px dashed #e5e7eb;">
                         <div class="pay-form-breakdown__detail">
                           <span class="text-caption text-grey-7">{{ charge.description || charge.expense?.name || 'Recargo' }}</span>
@@ -738,9 +738,9 @@ watch(step, (toStep, fromStep) => {
                   </div>
                 </div>
                 <div class="pay-form-breakdown mt-3" v-if="isQuotaPayment">
-                  <div v-if="toPay.department_charges?.length" class="pt-3">
+                  <div v-if="toPay.unit_charges?.length" class="pt-3">
                     <div class="text-subtitle2 text-grey-8 mb-2">Recargos asignados</div>
-                    <div v-for="charge in toPay.department_charges" :key="'charge-' + charge.id"
+                    <div v-for="charge in toPay.unit_charges" :key="'charge-' + charge.id"
                       class="py-2 mt-1" style="border-bottom: 1px solid #e5e7eb;">
                       <div class="pay-form-breakdown__row">
                         <span>{{ charge.description || charge.expense?.name || 'Recargo' }}</span>

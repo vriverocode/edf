@@ -56,9 +56,9 @@ const getInitials = (name) => {
   return (parts[0]?.[0] || '') + (parts[1]?.[0] || '')
 }
 
-const getUserDepartments = (user) => {
+const getUserUnits = (user) => {
   console.log(user)
-  return user.departments[0].number
+  return user.units[0].number
 }
 
 onMounted(() => {
@@ -174,9 +174,9 @@ onMounted(() => {
                      <p v-if="user.phone" class="text-sm text-gray-600 truncate mt-1">
                       {{ user.phone }}
                     </p>
-                    <p v-if="getUserDepartments(user)" class="text-sm text-gray-700 truncate mt-1 flex items-center" style="text-transform: uppercase;">
+                    <p v-if="getUserUnits(user)" class="text-sm text-gray-700 truncate mt-1 flex items-center" style="text-transform: uppercase;">
                       <q-icon name="eva-home-outline" size="0.9rem" class="mr-1" />
-                      {{ getUserDepartments(user) }}
+                      {{ getUserUnits(user) }}
                     </p>
                   </div>
                 </div>
@@ -209,9 +209,9 @@ onMounted(() => {
                     <p v-if="user.email || user.phone" class="text-sm text-gray-600 truncate">
                       {{ [user.email, user.phone].filter(Boolean).join(' · ') }}
                     </p>
-                    <p v-if="getUserDepartments(user)" class="text-sm text-gray-700 truncate">
+                    <p v-if="getUserUnits(user)" class="text-sm text-gray-700 truncate">
                       <q-icon name="eva-home-outline" size="0.9rem" class="mr-1" />
-                      {{ getUserDepartments(user) }}
+                      {{ getUserUnits(user) }}
                     </p>
                   </div>
                 </div>

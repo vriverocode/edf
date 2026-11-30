@@ -10,7 +10,7 @@ class CreditTransaction extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'departament_id',
+        'unit_id',
         'type',
         'amount',
         'balance_after',
@@ -32,9 +32,9 @@ class CreditTransaction extends Model
 
     const TYPE_EXPIRED = 'expired';
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function pay(): BelongsTo

@@ -2,7 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Notify, date } from 'quasar'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { useReserveStore } from '@/services/store/reserve.store'
 import { useQuotaStore } from '@/services/store/quota.store'
 import { usePayStore } from '@/services/store/pay.store'
@@ -10,7 +10,7 @@ import { usePayMethodStore } from '@/services/store/payMethod.store'
 import { useUserStore } from '@/services/store/users.store'
 
 const router = useRouter()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const reserveStore = useReserveStore()
 const quotaStore = useQuotaStore()
 const payStore = usePayStore()
@@ -32,11 +32,11 @@ const selectedUserId = ref(null)
 const userOptions = ref([])
 const userSearch = ref('')
 
-// Step 1b: Department selector (type=2 only; type=1 uses chips from selectedUser.units)
+// Step 1b: Unit selector (type=2 only; type=1 uses chips from selectedUser.units)
 const selectedDept = ref(null)
-const departments = ref([])
+const units = ref([])
 
-// Derived user from selected department (for type=2)
+// Derived user from selected unit (for type=2)
 const selectedUser = computed(() => {
   if (isQuotaType.value) {
     return userOptions.value.find(u => u.id === selectedUserId.value) || null
@@ -80,9 +80,9 @@ const monthLabel = computed(() => {
 const reserveDeptSearch = ref('')
 
 const filteredDepts = computed(() => {
-  if (!reserveDeptSearch.value) return departments.value
+  if (!reserveDeptSearch.value) return units.value
   const q = reserveDeptSearch.value.toLowerCase()
-  return departments.value.filter(
+  return units.value.filter(
     d => String(d.number).toLowerCase().includes(q) || d.block?.toLowerCase().includes(q),
   )
 })
@@ -158,7 +158,7 @@ const creditAllocations = computed(() => {
     const byDept = {}
     selectedQuotas.value.forEach((q) => {
       if (quotaPeriodOf(q).key !== p.key) return
-      const id = q.departament_id
+      const id = q.unit_id
       if (!id) return
       byDept[id] = (byDept[id] || 0) + (Number(q.amount) || 0)
     })
@@ -194,11 +194,11 @@ const fetchCreditBalance = async () => {
   if (!isQuotaType.value || !selectedQuotas.value.length) return
   const periods = selectedPeriods.value
   if (!periods.length) return
-  const deptIds = [...new Set(selectedQuotas.value.map((q) => q.departament_id).filter(Boolean))]
+  const deptIds = [...new Set(selectedQuotas.value.map((q) => q.unit_id).filter(Boolean))]
   if (!deptIds.length) return
   try {
     const results = await Promise.all(
-      periods.map((p) => payStore.getCreditBalanceForDepartments(deptIds, p.month, p.year)),
+      periods.map((p) => payStore.getCreditBalanceForUnits(deptIds, p.month, p.year)),
     )
     const byPeriod = {}
     let total = 0
@@ -253,22 +253,22 @@ const loadUsers = async () => {
   }
 }
 
-const loadDepartmentsByUser = async (userId) => {
-  if (!userId) { departments.value = []; return }
+const loadUnitsByUser = async (userId) => {
+  if (!userId) { units.value = []; return }
   try {
-    const res = await apartmentStore.getDepartmentsByOwner(userId)
-    departments.value = res.data || []
+    const res = await unitStore.getUnitsByOwner(userId)
+    units.value = res.data || []
   } catch {
-    departments.value = []
+    units.value = []
   }
 }
 
-const loadAllDepartments = async () => {
+const loadAllUnits = async () => {
   try {
-    const res = await apartmentStore.getApartmentsByFind('allWithUser')
-    departments.value = res.data || []
+    const res = await unitStore.getUnitsByFind('allWithUser')
+    units.value = res.data || []
   } catch {
-    departments.value = []
+    units.value = []
   }
 }
 
@@ -316,7 +316,7 @@ const loadPendingBookings = async () => {
   try {
     const res = await reserveStore.getReservesByUser({
       status: 1,
-      department_id: selectedDept.value.id,
+      unit_id: selectedDept.value.id,
     })
     pendingBookings.value = res.data.data || []
   } catch {
@@ -337,25 +337,25 @@ watch(selectedType, (val) => {
   selectedQuotas.value = []
   selectedDept.value = null
   selectedUserId.value = null
-  departments.value = []
+  units.value = []
   pendingQuotas.value = []
   pendingBookings.value = []
   creditBalance.value = 0
   if (Number(val) === 1) {
     loadUsers()
   } else if (Number(val) === 2) {
-    loadAllDepartments()
+    loadAllUnits()
   }
 })
 
 watch(selectedUserId, (id) => {
-  departments.value = []
+  units.value = []
   pendingQuotas.value = []
   selectedItem.value = null
   selectedQuotas.value = []
   creditBalance.value = 0
   if (!id) return
-  if (isReserveType.value) loadDepartmentsByUser(id)
+  if (isReserveType.value) loadUnitsByUser(id)
   if (isQuotaType.value) loadPendingQuotas()
 })
 
@@ -411,7 +411,7 @@ const toggleAllQuotas = () => {
 }
 
 const selectedUnitsCount = computed(
-  () => new Set(selectedQuotas.value.map((q) => q.departament_id).filter(Boolean)).size,
+  () => new Set(selectedQuotas.value.map((q) => q.unit_id).filter(Boolean)).size,
 )
 
 // Render agrupado por mes para el listado multi-mes: cada fila conserva su
@@ -608,9 +608,9 @@ loadPayMethods()
           </div>
         </div>
 
-        <!-- Step 1b: Reserva type — Department selector -->
+        <!-- Step 1b: Reserva type — Unit selector -->
         <div v-if="isReserveType" class="mb-6">
-          <div class="text-sm font-medium text-gray-700 mb-1">Departamento / Unidad</div>
+          <div class="text-sm font-medium text-gray-700 mb-1">Unidad / Unidad</div>
           <q-select
             v-model="selectedDept"
             :options="filteredDepts"
@@ -739,18 +739,18 @@ loadPayMethods()
                     />
                     <div class="flex items-center gap-2">
                       <q-badge
-                        :color="quota.departament ? 'blue-1' : 'grey-3'"
+                        :color="quota.unit ? 'blue-1' : 'grey-3'"
                         text-color="grey-9"
                         class="text-xs font-semibold"
                       >
-                        {{ unitTypeShort(quota.departament?.type) }}
+                        {{ unitTypeShort(quota.unit?.type) }}
                       </q-badge>
                       <div>
                         <div class="text-sm font-semibold text-gray-900">
-                          Unidad {{ quota.departament?.number || '—' }}
-                          <span v-if="quota.departament?.block" class="text-grey-6 font-normal">· B{{ quota.departament.block }}</span>
+                          Unidad {{ quota.unit?.number || '—' }}
+                          <span v-if="quota.unit?.block" class="text-grey-6 font-normal">· B{{ quota.unit.block }}</span>
                         </div>
-                        <div v-if="quota.departament?.tenant_pays_quota" class="text-xs text-amber-700">Inquilino paga</div>
+                        <div v-if="quota.unit?.tenant_pays_quota" class="text-xs text-amber-700">Inquilino paga</div>
                       </div>
                     </div>
                   </div>

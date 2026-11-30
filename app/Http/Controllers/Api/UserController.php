@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AirbnbRent;
 use App\Models\Booking;
-use App\Models\Departament;
 use App\Models\Notice;
-use App\Models\PeoplesXDepartaments;
 use App\Models\Quota;
 use App\Models\Rol;
+use App\Models\Unit;
+use App\Models\UnitTenant;
 use App\Models\User;
 use App\Models\Visit;
 use App\Notifications\RealtimeNotification;
@@ -33,9 +33,9 @@ class UserController extends Controller
 
         $authUser = $request->user();
         if ((int) $authUser->id !== (int) $id && ! in_array($authUser->rol_id, [Rol::ADMIN, Rol::SUPER_ADMIN])) {
-            $isOwnResident = PeoplesXDepartaments::where('user_id', $id)
+            $isOwnResident = UnitTenant::where('user_id', $id)
                 ->where(function ($q) use ($authUser) {
-                    $q->whereHas('departament', fn ($sub) => $sub->where('user_id', $authUser->id))
+                    $q->whereHas('unit', fn ($sub) => $sub->where('user_id', $authUser->id))
                         ->orWhere('created_by', $authUser->id);
                 })
                 ->exists();
@@ -57,7 +57,6 @@ class UserController extends Controller
             'rol',
             'units',
             'availableComunAreas',
-            'apartaments',
         ])->find($id);
 
         if (! $user) {
@@ -90,9 +89,9 @@ class UserController extends Controller
         }
 
         if ((int) $request->idRol === Rol::INQUILINO
-            && (int) $request->idApartament !== 0
-            && $this->departmentHasActiveInquilino((int) $request->idApartament)) {
-            return $this->returnFail(409, 'El departamento ya tiene un inquilino activo.');
+            && (int) $request->unitId !== 0
+            && $this->unitHasActiveInquilino((int) $request->unitId)) {
+            return $this->returnFail(409, 'La unidad ya tiene un inquilino activo.');
         }
 
         $user = User::create([
@@ -163,7 +162,7 @@ class UserController extends Controller
      * @param string tipo - 'airbnb' para alquiler temporal, 'familiar' para familiares que viven con el propietario
      * @param string name - Nombre completo
      * @param string email - Correo electrónico (único)
-     * @param int idApartament - ID del departamento
+     * @param int unitId - ID de la unidad
      * @param string active_time - (Solo Airbnb) Fecha de fin del alquiler (Y-m-d)
      * @param string parentesco - (Solo Familiar) Relación: padre, madre, hijo, hija, cónyuge, etc.
      * @param string phone - (Opcional) Teléfono
@@ -182,9 +181,9 @@ class UserController extends Controller
 
         try {
             if ($request->user()->rol_id === Rol::PROPIETARIO) {
-                $departament = Departament::find($request->idApartament);
-                if (! $departament || $departament->user_id !== $request->user()->id) {
-                    throw new Exception('No tiene permiso para registrar usuarios en este departamento.');
+                $unit = Unit::find($request->unitId);
+                if (! $unit || $unit->user_id !== $request->user()->id) {
+                    throw new Exception('No tiene permiso para registrar usuarios en esta unidad.');
                 }
             }
 
@@ -201,8 +200,8 @@ class UserController extends Controller
                 $rolId = Rol::INQUILINO;
             }
 
-            if ($isInquilino && $this->departmentHasActiveInquilino((int) $request->idApartament)) {
-                throw new Exception('El departamento ya tiene un inquilino activo.');
+            if ($isInquilino && $this->unitHasActiveInquilino((int) $request->unitId)) {
+                throw new Exception('La unidad ya tiene un inquilino activo.');
             }
 
             // Preparación de credenciales
@@ -226,13 +225,13 @@ class UserController extends Controller
 
             ]);
 
-            // 2. Vincular usuario al departamento
+            // 2. Vincular usuario a la unidad
             if ($isInquilino) {
-                $this->createInquilinoRelation($user, (int) $request->idApartament);
+                $this->createInquilinoRelation($user, (int) $request->unitId);
             } else {
-                PeoplesXDepartaments::create([
+                UnitTenant::create([
                     'user_id' => $user->id,
-                    'departament_id' => $request->idApartament,
+                    'unit_id' => $request->unitId,
                     'type' => $rolId,
                     'created_by' => $request->user()->id,
                 ]);
@@ -243,7 +242,7 @@ class UserController extends Controller
 
                 // 3. Registrar la Renta en AirbnbRent
                 $rent = AirbnbRent::create([
-                    'departament_id' => $request->idApartament,
+                    'unit_id' => $request->unitId,
                     'assing_to' => $user->id,
                     'name_to' => $airbnbData['nameTo'],
                     'created_by' => $request->user()->id,
@@ -258,7 +257,7 @@ class UserController extends Controller
                     foreach ($airbnbData['guests'] as $index => $guest) {
                         // 1. Creamos el registro primero, dejando la foto en null por ahora
                         $visit = Visit::create([
-                            'departament_id' => $request->idApartament,
+                            'unit_id' => $request->unitId,
                             'created_by' => $request->user()->id,
                             'fullname' => $guest['name'],
                             'dni' => $guest['document'],
@@ -325,7 +324,7 @@ class UserController extends Controller
      */
     public function getResident(Request $request)
     {
-        $residents = PeoplesXDepartaments::with(['user.rol', 'departament'])
+        $residents = UnitTenant::with(['user.rol', 'unit'])
             ->where('created_by', $request->user()->id)
             ->whereIn('type', [Rol::FAMILIAR, Rol::AIRBNB, Rol::INQUILINO])
             ->whereHas('user')
@@ -345,7 +344,7 @@ class UserController extends Controller
                     'type' => $people->type,
                     'type_label' => $typeLabel,
                     'user' => $people->user,
-                    'departament' => $people->departament,
+                    'unit' => $people->unit,
                     'active_time' => $people->user?->active_time,
                     // 'parentesco' => $people->user?->parentesco,
                 ];
@@ -391,7 +390,7 @@ class UserController extends Controller
                 'max:255',
                 Rule::unique('users', 'username')->ignore($userId)->whereNull('deleted_at'),
             ],
-            'idApartament' => ['required', 'integer', 'exists:departaments,id'],
+            'unitId' => ['required', 'integer', 'exists:units,id'],
         ];
 
         if (($inputs['type'] ?? '') === 'airbnb') {
@@ -415,7 +414,7 @@ class UserController extends Controller
             'email.unique' => 'El email ya se encuetra registrado',
             'username.required' => 'El nombre de usuario es requerido',
             'username.unique' => 'El nombre de usuario ya se encuentra registrado',
-            'idApartament.required' => 'El departamento es requerido',
+            'unitId.required' => 'La unidad es requerida',
             'active_time.required' => 'La fecha de inicio es requerida',
             'airbnb.nameTo.required' => 'El nombre del titular es requerido',
             'airbnb.quantity.required' => 'La cantidad de acompañantes es requerida',
@@ -434,38 +433,38 @@ class UserController extends Controller
 
     private function afteSaveUser($user, $request)
     {
-        if ($request->user()->rol_id != Rol::ADMIN || (int) $request->idApartament == 0) {
+        if ($request->user()->rol_id != Rol::ADMIN || (int) $request->unitId == 0) {
             return;
         }
 
         if ((int) $request->idRol === Rol::INQUILINO) {
-            $this->createInquilinoRelation($user, (int) $request->idApartament);
+            $this->createInquilinoRelation($user, (int) $request->unitId);
 
             return;
         }
 
-        Departament::find($request->idApartament)->update([
+        Unit::find($request->unitId)->update([
             'user_id' => $user->id,
         ]);
     }
 
-    private function departmentHasActiveInquilino(int $departamentId): bool
+    private function unitHasActiveInquilino(int $unitId): bool
     {
-        return PeoplesXDepartaments::where('departament_id', $departamentId)
+        return UnitTenant::where('unit_id', $unitId)
             ->where('type', Rol::INQUILINO)
             ->whereHas('user', fn ($q) => $q->where('status', '!=', 3)->whereNull('deleted_at'))
             ->exists();
     }
 
-    private function createInquilinoRelation(User $user, int $departamentId): void
+    private function createInquilinoRelation(User $user, int $unitId): void
     {
-        $departament = Departament::find($departamentId);
+        $unit = Unit::find($unitId);
 
-        PeoplesXDepartaments::create([
+        UnitTenant::create([
             'user_id' => $user->id,
-            'departament_id' => $departamentId,
+            'unit_id' => $unitId,
             'type' => Rol::INQUILINO,
-            'created_by' => $departament->user_id,
+            'created_by' => $unit->user_id,
         ]);
     }
 
@@ -500,11 +499,11 @@ class UserController extends Controller
         return $this->returnSuccess(200, $owners);
     }
 
-    public function getOwnersWithoutApartment()
+    public function getOwnersWithoutUnit()
     {
         $owners = User::with('rol')
             ->whereIn('rol_id', [Rol::PROPIETARIO, Rol::PARCIAL])
-            // ->whereDoesntHave('apartaments')
+            // ->whereDoesntHave('apartmentUnits')
             ->orderBy('name', 'asc')
             ->get();
 
@@ -520,19 +519,19 @@ class UserController extends Controller
 
         $userIds = $users->pluck('id');
 
-        $ownedByUser = Departament::with('owner:id,name')
+        $ownedByUser = Unit::with('owner:id,name')
             ->whereIn('user_id', $userIds)
             ->get()
             ->groupBy('user_id');
 
-        $tenantPivots = PeoplesXDepartaments::with('departament.owner:id,name')
+        $tenantPivots = UnitTenant::with('unit.owner:id,name')
             ->whereIn('user_id', $userIds)
             ->where('type', Rol::INQUILINO)
             ->get()
             ->groupBy('user_id');
 
         $users->each(function (User $user) use ($ownedByUser, $tenantPivots) {
-            $owned = ($ownedByUser->get($user->id) ?? collect())->map(fn (Departament $d) => [
+            $owned = ($ownedByUser->get($user->id) ?? collect())->map(fn (Unit $d) => [
                 'id' => $d->id,
                 'number' => $d->number,
                 'inter_number' => $d->inter_number,
@@ -543,9 +542,9 @@ class UserController extends Controller
             ]);
 
             $tenanted = ($tenantPivots->get($user->id) ?? collect())
-                ->map(fn (PeoplesXDepartaments $p) => $p->departament)
+                ->map(fn (UnitTenant $p) => $p->unit)
                 ->filter()
-                ->map(fn (Departament $d) => [
+                ->map(fn (Unit $d) => [
                     'id' => $d->id,
                     'number' => $d->number,
                     'inter_number' => $d->inter_number,
@@ -670,9 +669,9 @@ class UserController extends Controller
 
         $authUser = $request->user();
         if ($authUser->rol_id === Rol::PROPIETARIO || $authUser->rol_id === Rol::PARCIAL) {
-            $isOwnResident = PeoplesXDepartaments::where('user_id', $id)
+            $isOwnResident = UnitTenant::where('user_id', $id)
                 ->where(function ($q) use ($authUser) {
-                    $q->whereHas('departament', fn ($sub) => $sub->where('user_id', $authUser->id))
+                    $q->whereHas('unit', fn ($sub) => $sub->where('user_id', $authUser->id))
                         ->orWhere('created_by', $authUser->id);
                 })
                 ->exists();
@@ -811,7 +810,7 @@ class UserController extends Controller
             return $this->returnFail(404, 'Usuario no encontrado');
         }
         // Verificar que el usuario autenticado es el creador de este residente
-        $isCreator = PeoplesXDepartaments::where('user_id', $id)
+        $isCreator = UnitTenant::where('user_id', $id)
             ->where('created_by', $request->user()->id)
             ->exists();
 
@@ -866,7 +865,7 @@ class UserController extends Controller
     public function getResidentBookings(Request $request, int $userId)
     {
         // Verificar que el usuario autenticado es el creador de este residente
-        $isCreator = PeoplesXDepartaments::where('user_id', $userId)
+        $isCreator = UnitTenant::where('user_id', $userId)
             ->where('created_by', $request->user()->id)
             ->exists();
 
@@ -887,7 +886,7 @@ class UserController extends Controller
         $authUser = request()->user();
         $isAdmin = $authUser->rol_id === Rol::ADMIN;
 
-        $isCreator = PeoplesXDepartaments::where('user_id', $id)
+        $isCreator = UnitTenant::where('user_id', $id)
             ->where('created_by', $authUser->id)
             ->exists();
 
@@ -913,24 +912,24 @@ class UserController extends Controller
             AirbnbRent::where('assing_to', $user->id)->update(['status' => 4]);
         }
 
-        // Liberar cuotas pendientes asignadas a este usuario y actualizar departamentos
-        $pivotRecords = PeoplesXDepartaments::where('user_id', $id)->get();
+        // Liberar cuotas pendientes asignadas a este usuario y actualizar unidades
+        $pivotRecords = UnitTenant::where('user_id', $id)->get();
         if ($pivotRecords->isNotEmpty()) {
             $pivotIds = $pivotRecords->pluck('id');
-            Quota::whereIn('peoples_x_departments_id', $pivotIds)
+            Quota::whereIn('unit_tenant_id', $pivotIds)
                 ->where('status', 1)
-                ->update(['peoples_x_departments_id' => null]);
+                ->update(['unit_tenant_id' => null]);
 
-            $deptIds = $pivotRecords->pluck('departament_id')->unique();
+            $deptIds = $pivotRecords->pluck('unit_id')->unique();
             foreach ($deptIds as $deptId) {
-                $hasOtherActiveTenant = PeoplesXDepartaments::where('departament_id', $deptId)
+                $hasOtherActiveTenant = UnitTenant::where('unit_id', $deptId)
                     ->where('user_id', '!=', $id)
                     ->where('type', Rol::INQUILINO)
                     ->whereHas('user', fn ($q) => $q->whereNull('deleted_at')->where('status', '!=', 3))
                     ->exists();
 
                 if (! $hasOtherActiveTenant) {
-                    Departament::where('id', $deptId)->update(['tenant_pays_quota' => false]);
+                    Unit::where('id', $deptId)->update(['tenant_pays_quota' => false]);
                 }
             }
         }

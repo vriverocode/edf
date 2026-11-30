@@ -153,11 +153,13 @@ onUnmounted(() => {
         class="auth-login relative flex h-full w-full justify-center overflow-x-hidden overflow-y-auto bg-brand-cream pb-[env(safe-area-inset-bottom,0px)] font-sans"
       >
         <span
-          class="pointer-events-none fixed -right-[110px] -top-[120px] z-0 h-[300px] w-[300px] rounded-full bg-brand-green/[0.08] blur-[2px]"
+          class="pointer-events-none fixed -right-[110px] -top-[120px] 
+          z-0 h-[300px] w-[300px] rounded-full bg-brand-green/[0.08] blur-[2px]"
           aria-hidden="true"
         ></span>
         <span
-          class="pointer-events-none fixed -bottom-[140px] -left-[120px] z-0 h-[340px] w-[340px] rounded-full bg-brand-terracotta/[0.07] blur-[2px]"
+          class="pointer-events-none fixed -bottom-[140px] -left-[120px] 
+          z-0 h-[340px] w-[340px] rounded-full bg-brand-terracotta/[0.07] blur-[2px]"
           aria-hidden="true"
         ></span>
 
@@ -202,7 +204,6 @@ onUnmounted(() => {
                       {{ slogan1Line2 }}<span v-if="cursorLine === 2" class="typewriter-cursor">|</span>
                     </div>
                   </div>
-
                   <!-- Slogan 2: EasyCondo -->
                   <div
                     v-else
@@ -222,9 +223,10 @@ onUnmounted(() => {
               </div>
             </div>
           </header>
-
           <section
-            class="relative z-[2] -mt-[5.5rem] mx-4 mb-4 rounded-3xl bg-white p-5 pt-8 shadow-[0_24px_48px_rgba(34,56,41,0.14)] md:mx-0 md:mt-[-4.75rem] md:p-6"
+            class="relative z-[2]  -mt-[6.5rem]
+             mx-4 mb-4 rounded-3xl bg-white p-5 pt-8 
+             shadow-[0_24px_48px_rgba(34,56,41,0.14)] md:mx-0 md:mt-[-4.75rem] md:p-6"
           >
             <q-btn-toggle
               v-if="showAuthTabs"
@@ -239,11 +241,8 @@ onUnmounted(() => {
               class="auth-tabs w-full rounded-full bg-brand-field p-1"
               @update:model-value="changeTab"
             />
-
             <router-view v-slot="{ Component }">
-              
-                <component :is="Component" :key="route.path" />
-             
+              <component :is="Component" :key="route.path" />
             </router-view>
           </section>
         </div>
@@ -266,8 +265,17 @@ onUnmounted(() => {
 }
 
 .auth-field .q-field__control {
-  @apply min-h-[52px] rounded-[0.9rem] bg-brand-field px-3.5;
+  @apply min-h-[40px] rounded-[0.9rem] bg-brand-field px-3.5;
   transition: box-shadow 0.2s ease, background-color 0.2s ease;
+  height: 50px;
+}
+.auth-field .q-field__marginal {
+  height: 50px;
+
+}
+.auth-field .q-field__messages {
+  text-align: end;
+  padding-right: 0.5rem;
 }
 
 .auth-field .q-field__control::before,

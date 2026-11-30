@@ -1,21 +1,21 @@
 <script setup>
 import { ref } from 'vue';
 import { Notify } from 'quasar'
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import { useRouter } from 'vue-router';
 
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const router = useRouter()
 const loading = ref(false)
 
 const unitTypesOptions = [
-  { label: '🏢 Departamento', value: 1 },
+  { label: '🏢 Unidad', value: 1 },
   { label: '🚗 Estacionamiento', value: 2 },
   { label: '📦 Depósito', value: 3 },
   { label: '🧺 Lavandería', value: 4 }
 ]
 
-// Valores alineados con Departament::getRentTypeLabelAttribute
+// Valores alineados con Unit::getRentTypeLabelAttribute
 const rentTypesOptions = [
   { label: '—', value: 0 },
   { label: 'Propietario', value: 1 },
@@ -24,12 +24,12 @@ const rentTypesOptions = [
 ]
 
 const formData = ref({
-  type: 1, // Por defecto inicia en Departamento
+  type: 1, // Por defecto inicia en Unidad
   rent_type: 0,
   number: '',
   participation_percentage: '',
   description: '',
-  // Campos exclusivos de Departamento
+  // Campos exclusivos de Unidad
   address: '',
   block: '',
   area: '',
@@ -37,9 +37,9 @@ const formData = ref({
   is_for_test: false,
 })
 
-const createApartment = () => {
+const createUnit = () => {
   loading.value = true
-  apartmentStore.createApartment(formData.value)
+  unitStore.createUnit(formData.value)
     .then((response) => {
       if (response.code !== 200) throw response
       Notify.create({ color: 'positive', message: 'Unidad creada con éxito', timeout: 2000 })
@@ -60,7 +60,7 @@ const createApartment = () => {
       Registro de Inmobiliario
     </div>
 
-    <q-form @submit="createApartment" class="pb-8">
+    <q-form @submit="createUnit" class="pb-8">
 
       <div class="row w-full">
 

@@ -7,9 +7,9 @@ namespace App\Services;
 use App\Enums\RegistrationStatus;
 use App\Imports\ResidentsImport;
 use App\Mail\ResidentWelcomeMail;
-use App\Models\Departament;
+use App\Models\Community;
 use App\Models\Rol;
-use App\Models\Urbanismo;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -32,7 +32,7 @@ final class ResidentImportService
      *     credentials: array<int, array{fila: int, nombre: string, email: string, username: string, password: string, unidad: string, email_enviado: bool}>
      * }
      */
-    public function import(Urbanismo $urbanismo, UploadedFile $file): array
+    public function import(Community $community, UploadedFile $file): array
     {
         $rows = $this->readRows($file);
 
@@ -90,7 +90,7 @@ final class ResidentImportService
             }
 
             try {
-                $result = DB::transaction(function () use ($data, $email, $urbanismo) {
+                $result = DB::transaction(function () use ($data, $email, $community) {
                     $username = UsernameGenerator::fromName($data['nombre'], $data['apellido']);
                     $password = UsernameGenerator::defaultPassword($username);
                     $unit = trim((string) $data['unidad']);
@@ -103,21 +103,21 @@ final class ResidentImportService
                         'dni' => $data['dni'] ?? null,
                         'password' => $password,
                         'rol_id' => Rol::PROPIETARIO,
-                        'urbanismo_id' => $urbanismo->id,
-                        'unidad' => $unit,
-                        'estado_registro' => RegistrationStatus::Activo,
+                        'community_id' => $community->id,
+                        'register_status' => RegistrationStatus::Active,
                         'is_first_time' => 1,
                         'status' => 1,
                     ]);
 
                     $user->forceFill(['email_verified_at' => now()])->save();
 
-                    $this->resolveDepartment($urbanismo, $unit, $user);
+                    $this->resolveUnit($community, $unit, $user);
 
                     return [
                         'user' => $user,
                         'username' => $username,
                         'password' => $password,
+                        'unit' => $unit,
                     ];
                 });
             } catch (Throwable $exception) {
@@ -148,7 +148,7 @@ final class ResidentImportService
                 'email' => $result['user']->email,
                 'username' => $result['username'],
                 'password' => $result['password'],
-                'unidad' => $result['user']->unidad,
+                'unidad' => $result['unit'],
                 'email_enviado' => $emailSent,
             ];
         }
@@ -193,15 +193,15 @@ final class ResidentImportService
                 'unidad',
                 'dpt',
                 'dpto',
-                'departamento',
+                'unidad',
                 'apartamento',
                 'casa',
                 'predio',
                 'lote',
                 'dpt_casa_predio',
                 'dptcasapredio',
-                'departamento_casa_predio',
-                'departamentocasapredio',
+                'unidad_casa_predio',
+                'unidadcasapredio',
             ],
         ];
 
@@ -237,40 +237,40 @@ final class ResidentImportService
                 'unidad',
                 'dpt',
                 'dpto',
-                'departamento',
+                'unidad',
                 'apartamento',
                 'casa',
                 'predio',
                 'lote',
                 'dpt_casa_predio',
                 'dptcasapredio',
-                'departamento_casa_predio',
-                'departamentocasapredio',
+                'unidad_casa_predio',
+                'unidadcasapredio',
             ]) ?? '',
             'telefono' => $this->firstFilled($data, ['telefono', 'phone', 'celular', 'movil']),
             'dni' => $this->firstFilled($data, ['dni', 'documento']),
         ];
     }
 
-    private function resolveDepartment(Urbanismo $urbanismo, string $unit, User $user): Departament
+    private function resolveUnit(Community $community, string $unit, User $user): Unit
     {
-        $departments = Departament::with(['owner:id,urbanismo_id'])
+        $units = Unit::with(['owner:id,community_id'])
             ->where('number', $unit)
-            ->where('type', Departament::TYPE_DEPARTAMENTO)
+            ->where('type', Unit::TYPE_APARTMENT)
             ->get();
 
-        $ownedInUrbanismo = $departments->first(
-            fn (Departament $department) => $department->user_id !== null
-                && (int) $department->owner?->urbanismo_id === (int) $urbanismo->id
+        $ownedInCommunity = $units->first(
+            fn (Unit $unit) => $unit->user_id !== null
+                && (int) $unit->owner?->community_id === (int) $community->id
         );
 
-        if ($ownedInUrbanismo) {
+        if ($ownedInCommunity) {
             throw new RuntimeException(
                 'La unidad "'.$unit.'" ya está asignada a otro propietario.'
             );
         }
 
-        $unowned = $departments->first(fn (Departament $department) => $department->user_id === null);
+        $unowned = $units->first(fn (Unit $unit) => $unit->user_id === null);
 
         if ($unowned) {
             $unowned->update(['user_id' => $user->id]);
@@ -278,15 +278,15 @@ final class ResidentImportService
             return $unowned;
         }
 
-        if ($departments->isNotEmpty()) {
+        if ($units->isNotEmpty()) {
             throw new RuntimeException(
                 'La unidad "'.$unit.'" ya está asignada a otro propietario.'
             );
         }
 
-        return Departament::create([
+        return Unit::create([
             'number' => $unit,
-            'type' => Departament::TYPE_DEPARTAMENTO,
+            'type' => Unit::TYPE_APARTMENT,
             'description' => 'Ocupable',
             'area' => 0,
             'floor' => 'N/A',

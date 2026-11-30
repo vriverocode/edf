@@ -107,8 +107,21 @@ export const useAuthStore = defineStore('auth', {
           })
       })
     },
+    async validateCommunityCode(payload) {
+      return await new Promise((resolve, reject) => {
+        ApiService.setHeader()
+        ApiService.post('/api/register/community/validate', payload)
+          .then(({ data }) => {
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            reject(response)
+          })
+      })
+    },
     async joinCommunity(payload) {
       return await new Promise((resolve, reject) => {
+        ApiService.setHeader()
         ApiService.post('/api/register/community', payload)
           .then(({ data }) => {
             resolve(data)

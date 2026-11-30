@@ -33,7 +33,7 @@ class BillInvoiceMail extends Mailable
             subject: 'Recibo de Cuotas - '.
                 $this->invoiceData['monthLabel'].' '.
                 $this->invoiceData['year'].
-                ' - Unidad '.$this->invoiceData['departament']->number,
+                ' - Unidad '.$this->invoiceData['unit']->number,
         );
     }
 
@@ -60,7 +60,7 @@ class BillInvoiceMail extends Mailable
             ->setOption('isRemoteEnabled', true);
 
         $filename = 'recibo-mantenimiento-'.
-            $receiptData['departament']->number.
+            $receiptData['unit']->number.
             '-'.strtolower($receiptData['monthLabel']).
             '-'.$receiptData['year'].'.pdf';
 

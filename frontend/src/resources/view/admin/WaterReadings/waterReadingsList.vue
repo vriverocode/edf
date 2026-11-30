@@ -4,12 +4,12 @@ import { Notify, Dialog } from 'quasar'
 import { useRouter } from 'vue-router'
 import iconsApp from '@/assets/icons/index'
 import { useWaterReadingsStore } from '@/services/store/waterReadings.store'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { usePaginationState } from '@/composables/usePaginationState'
 
 const router = useRouter()
 const waterReadingsStore = useWaterReadingsStore()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 
 const loading = ref(false)
 const ready = ref(false)
@@ -25,7 +25,7 @@ const { page, restoreFromQuery, syncToUrl, onPageChange } = usePaginationState({
   filters: [
     { key: 'month', ref: selectedMonth, parse: Number },
     { key: 'year', ref: selectedYear, parse: Number },
-    { key: 'departament_id', ref: selectedDept, parse: (v) => (v ? Number(v) : null) }
+    { key: 'unit_id', ref: selectedDept, parse: (v) => (v ? Number(v) : null) }
   ]
 })
 
@@ -77,7 +77,7 @@ const fetchReadings = async () => {
       month: selectedMonth.value,
       year: selectedYear.value
     }
-    if (selectedDept.value) params.departament_id = selectedDept.value
+    if (selectedDept.value) params.unit_id = selectedDept.value
 
     const response = await waterReadingsStore.getWaterReadings(params)
     if (response?.code !== 200) throw response
@@ -89,7 +89,7 @@ const fetchReadings = async () => {
     lastPage.value = pagination.last_page || 1
     availableYears.value = payload.available_years || []
     totalReadings.value = payload.total_readings || pagination.total || readings.value.length
-    totalDepartments.value = payload.total_departments || 0
+    totalUnits.value = payload.total_units || 0
 
     ready.value = true
   } catch (err) {
@@ -102,11 +102,11 @@ const fetchReadings = async () => {
 const goTo = (url) => router.push(url)
 
 const totalReadings = ref(0)
-const totalDepartments = ref(0)
+const totalUnits = ref(0)
 
 const progressText = computed(() => {
-  if (totalDepartments.value === 0) return ''
-  return `${totalReadings.value} de ${totalDepartments.value} departamentos registrados`
+  if (totalUnits.value === 0) return ''
+  return `${totalReadings.value} de ${totalUnits.value} unidades registrados`
 })
 
 const onChangeMonth = () => {
@@ -127,10 +127,10 @@ const onChangeDept = () => {
   fetchReadings()
 }
 
-const loadDepartments = async () => {
+const loadUnits = async () => {
   deptLoading.value = true
   try {
-    const response = await apartmentStore.getApartmentsByFind('allWithUser')
+    const response = await unitStore.getUnitsByFind('allWithUser')
     if (response?.code === 200) {
       deptOptions.value = [
         { label: 'Todos', value: null },
@@ -170,7 +170,7 @@ const startSequential = () => {
 }
 
 const confirmDelete = (reading) => {
-  const label = reading.is_common ? 'área común' : `departamento ${reading.departament?.number ?? reading.departament_id}`
+  const label = reading.is_common ? 'área común' : `unidad ${reading.unit?.number ?? reading.unit_id}`
   Dialog.create({
     title: 'Eliminar medición',
     message: `¿Estás seguro de eliminar la medición de ${label} (${reading.month_label} ${reading.year})?`,
@@ -193,7 +193,7 @@ const deleteReading = async (id) => {
 
 onMounted(() => {
   restoreFromQuery()
-  loadDepartments()
+  loadUnits()
   fetchReadings()
 })
 </script>
@@ -243,7 +243,7 @@ onMounted(() => {
         <div v-if="!loading && ready" class="flex items-center w-full button_section_water">
           <div class="row items-center px-2 md:px-0 w-full h-full">
             <div v-if="progressText" class="col-12 col-md-3 text-caption text-grey-7 q-mb-xs q-mb-md-0">
-              <q-linear-progress :value="totalDepartments > 0 ? totalReadings / totalDepartments : 0" color="primary"
+              <q-linear-progress :value="totalUnits > 0 ? totalReadings / totalUnits : 0" color="primary"
                 size="8px" class="q-mb-xs" style="border-radius: 4px;" />
               {{ progressText }}
             </div>
@@ -283,7 +283,7 @@ onMounted(() => {
                     <div class="text-lg font-bold text-gray-900 mb-0" style="text-decoration: underline;"
                       @click="goTo('/admin/water_readings/view/' + r.id)">
                       <span v-if="r.is_common" class="text-amber-600">Área Común</span>
-                      <span v-else>Dpt: {{ r.departament?.number ?? r.departament_id }}</span>
+                      <span v-else>Dpt: {{ r.unit?.number ?? r.unit_id }}</span>
                       • {{ r.month_label }} {{ r.year }}
                     </div>
                     <div flat rounded color="primary" size="sm" class="ml-3 cursor-pointer">

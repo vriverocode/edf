@@ -8,7 +8,6 @@ use App\Mail\PayClaims;
 use App\Models\BankAccount;
 use App\Models\Booking;
 use App\Models\CreditTransaction;
-use App\Models\DepartmentCharge;
 use App\Models\Expense;
 use App\Models\FinancialAccount;
 use App\Models\Multa;
@@ -19,6 +18,7 @@ use App\Models\Refund;
 use App\Models\Rol;
 use App\Models\Sequence;
 use App\Models\Transaction;
+use App\Models\UnitCharge;
 use App\Models\User;
 use App\Services\BillInvoiceService;
 use App\Services\BookingExtensionCancellationService;
@@ -55,7 +55,7 @@ class PayController extends Controller
         $pay = Pay::with([
             'booking.comunArea',
             'user',
-            'quotas.departament',
+            'quotas.unit',
             'payMethod',
             'financialTransaction.financialAccount',
             'financialTransaction.transactionCategory',
@@ -79,27 +79,27 @@ class PayController extends Controller
             if ($consolidated->isEmpty()) {
                 $quotaIds = $pay->consolidatedQuotaIds();
                 $consolidated = $quotaIds !== []
-                    ? Quota::query()->whereIn('id', $quotaIds)->with('departament')->get()
+                    ? Quota::query()->whereIn('id', $quotaIds)->with('unit')->get()
                     : collect([]);
             }
             $pay->setRelation('consolidated_quotas', $consolidated);
 
             $unitCredits = collect([]);
             if ($consolidated->isNotEmpty() && (float) ($pay->credit_applied ?? 0) > 0) {
-                $deptIds = $consolidated->pluck('departament_id')->unique()->values()->all();
+                $deptIds = $consolidated->pluck('unit_id')->unique()->values()->all();
 
                 $appliedByDept = CreditTransaction::query()
                     ->where('pay_id', $pay->id)
                     ->where('type', CreditTransaction::TYPE_APPLIED)
                     ->get()
-                    ->groupBy('departament_id')
+                    ->groupBy('unit_id')
                     ->map(fn ($rows) => round((float) $rows->sum('amount'), 2));
 
                 // Saldos solo de los periodos del set (multi-mes): en set
                 // multi-mes antes se colaba el saldo de meses ajenos al pago.
                 $balances = [];
                 foreach (Quota::resolveCreditPeriods($consolidated) as $period) {
-                    $partial = (new CreditService)->getBalanceForDepartments(
+                    $partial = (new CreditService)->getBalanceForUnits(
                         $deptIds,
                         $period['month'],
                         $period['year']
@@ -110,11 +110,11 @@ class PayController extends Controller
                     }
                 }
 
-                $unitCredits = $consolidated->groupBy('departament_id')->map(function ($quotas, $deptId) use ($appliedByDept, $balances) {
-                    $dept = $quotas->first()->departament;
+                $unitCredits = $consolidated->groupBy('unit_id')->map(function ($quotas, $deptId) use ($appliedByDept, $balances) {
+                    $dept = $quotas->first()->unit;
 
                     return [
-                        'departament_id' => (int) $deptId,
+                        'unit_id' => (int) $deptId,
                         'number' => $dept?->number,
                         'type' => (int) ($dept?->type ?? 1),
                         'type_label' => $dept?->type_label ?? '',
@@ -141,7 +141,7 @@ class PayController extends Controller
 
     public function getPaysByUser(Request $request)
     {
-        $pays = Pay::with(['booking.comunArea', 'quotas.departament', 'user', 'payMethod']);
+        $pays = Pay::with(['booking.comunArea', 'quotas.unit', 'user', 'payMethod']);
 
         // Filtrar por usuario si no es admin
         if (! in_array($request->user()->rol_id, [Rol::ADMIN, Rol::SUPER_ADMIN])) {
@@ -162,7 +162,7 @@ class PayController extends Controller
     {
         $pay = Pay::with([
             'booking.comunArea',
-            'booking.departament',
+            'booking.unit',
             'user',
             'payMethod',
         ])->find($payId);
@@ -297,28 +297,28 @@ class PayController extends Controller
             }
 
             $tenantQuotas = Quota::whereIn('id', $quotaIdsForPay)
-                ->whereNotNull('peoples_x_departments_id')
-                ->with(['responsiblePivot.user', 'departament'])
+                ->whereNotNull('unit_tenant_id')
+                ->with(['responsiblePivot.user', 'unit'])
                 ->get();
 
             foreach ($tenantQuotas as $tq) {
                 $tenantUser = $tq->responsiblePivot?->user;
                 $isTenantActive = $tenantUser && ! $tenantUser->trashed() && (int) $tenantUser->status !== 3;
                 $isTenant = $isTenantActive && (int) $tq->responsiblePivot?->user_id === $authId;
-                $isDepartmentOwner = (int) $tq->departament?->user_id === $authId;
+                $isUnitOwner = (int) $tq->unit?->user_id === $authId;
 
                 // Si el inquilino fue eliminado o ya no está activo, y quien paga es el propietario:
                 // se normaliza la cuota desvinculando el inquilino para que pase a ser de la unidad
-                if (! $isTenantActive && $isDepartmentOwner) {
-                    $tq->update(['peoples_x_departments_id' => null]);
-                    if ($tq->departament && ! $tq->departament->activeTenantPivot()) {
-                        $tq->departament->update(['tenant_pays_quota' => false]);
+                if (! $isTenantActive && $isUnitOwner) {
+                    $tq->update(['unit_tenant_id' => null]);
+                    if ($tq->unit && ! $tq->unit->activeTenantPivot()) {
+                        $tq->unit->update(['tenant_pays_quota' => false]);
                     }
 
                     continue;
                 }
 
-                if (! $isTenant && ! $isDepartmentOwner && ! $isAdmin) {
+                if (! $isTenant && ! $isUnitOwner && ! $isAdmin) {
                     Log::warning('returnFail 403: Esta cuota está asignada a un inquilino. No tienes permisos para realizar el pago.');
 
                     return $this->returnFail(403, 'Esta cuota está asignada a un inquilino. No tienes permisos para realizar el pago.');
@@ -652,16 +652,16 @@ class PayController extends Controller
 
                 if ($requestOverpayment > 0) {
                     $creditAmount = $requestOverpayment;
-                    $firstQuota = Quota::with('departament')->find($quotaIds[0]);
+                    $firstQuota = Quota::with('unit')->find($quotaIds[0]);
                     if ($firstQuota && $creditAmount > 0) {
-                        $creditService->createCredit($firstQuota->departament, $creditAmount, $pay, $creditMonth, $creditYear);
+                        $creditService->createCredit($firstQuota->unit, $creditAmount, $pay, $creditMonth, $creditYear);
                         $pay->update(['overpayment_amount' => $actualAmount]);
                     }
                 } elseif ($storedOverpayment > 0) {
                     $creditAmount = $storedOverpayment;
-                    $firstQuota = Quota::with('departament')->find($quotaIds[0]);
+                    $firstQuota = Quota::with('unit')->find($quotaIds[0]);
                     if ($firstQuota && $creditAmount > 0) {
-                        $creditService->createCredit($firstQuota->departament, $creditAmount, $pay, $creditMonth, $creditYear);
+                        $creditService->createCredit($firstQuota->unit, $creditAmount, $pay, $creditMonth, $creditYear);
                     }
                 }
             } elseif ((int) $pay->type === 2 && $pay->booking_id) {
@@ -850,7 +850,7 @@ class PayController extends Controller
         $month = $request->filled('month') ? (int) $request->input('month') : null;
         $year = $request->filled('year') ? (int) $request->input('year') : now()->year;
         $userTerm = $request->filled('user') ? '%'.$request->input('user').'%' : null;
-        $deptTerm = $request->filled('departament') ? '%'.$request->input('departament').'%' : null;
+        $deptTerm = $request->filled('unit') ? '%'.$request->input('unit').'%' : null;
 
         $completed = $this->refundListQuery($userTerm, $deptTerm, $month, $year);
         $pending = $this->pendingRefundListQuery($userTerm, $deptTerm, $month, $year);
@@ -868,11 +868,11 @@ class PayController extends Controller
             ->paginate($perPage);
 
         $rows = $paginator->getCollection();
-        $completedModels = Refund::with(['booking.user', 'booking.departament', 'booking.comunArea', 'pay'])
+        $completedModels = Refund::with(['booking.user', 'booking.unit', 'booking.comunArea', 'pay'])
             ->whereIn('id', $rows->where('row_status', 'completed')->pluck('id'))
             ->get()
             ->keyBy('id');
-        $pendingModels = Pay::with(['booking.user', 'booking.departament', 'booking.comunArea'])
+        $pendingModels = Pay::with(['booking.user', 'booking.unit', 'booking.comunArea'])
             ->whereIn('id', $rows->where('row_status', 'pending')->pluck('id'))
             ->get()
             ->keyBy('id');
@@ -891,7 +891,7 @@ class PayController extends Controller
     {
         $refund = Refund::with([
             'booking.user',
-            'booking.departament',
+            'booking.unit',
             'booking.comunArea',
             'bankAccount',
         ])->find($id);
@@ -910,7 +910,7 @@ class PayController extends Controller
         return DB::table('table_refunds as r')
             ->leftJoin('bookings as rb', 'rb.id', '=', 'r.booking_id')
             ->leftJoin('users as ru', 'ru.id', '=', 'rb.user_id')
-            ->leftJoin('departaments as rd', 'rd.id', '=', 'rb.departament_id')
+            ->leftJoin('units as rd', 'rd.id', '=', 'rb.unit_id')
             ->whereNull('r.deleted_at')
             ->when($userTerm, fn ($query) => $query->where(fn ($q) => $q
                 ->where('ru.name', 'like', $userTerm)
@@ -935,7 +935,7 @@ class PayController extends Controller
         return DB::table('pays as p')
             ->leftJoin('bookings as pb', 'pb.id', '=', 'p.booking_id')
             ->leftJoin('users as pu', 'pu.id', '=', 'pb.user_id')
-            ->leftJoin('departaments as pd', 'pd.id', '=', 'pb.departament_id')
+            ->leftJoin('units as pd', 'pd.id', '=', 'pb.unit_id')
             ->whereNull('p.deleted_at')
             ->where('p.status', 6)
             ->whereNotExists(fn ($query) => $query->select(DB::raw(1))
@@ -974,7 +974,7 @@ class PayController extends Controller
             'booking_id' => $refund->booking_id,
             'booking_number' => $booking?->booking_number ?? '—',
             'user_name' => $booking?->user?->name ?? '—',
-            'departament_number' => $booking?->departament?->number ?? '—',
+            'unit_number' => $booking?->unit?->number ?? '—',
             'comun_area' => $booking?->comunArea?->name ?? '—',
             'amount' => round((float) $refund->amount, 2),
             'kind' => $refund->kind,
@@ -1008,7 +1008,7 @@ class PayController extends Controller
             'booking_id' => $pay->booking_id,
             'booking_number' => $booking?->booking_number ?? '—',
             'user_name' => $booking?->user?->name ?? '—',
-            'departament_number' => $booking?->departament?->number ?? '—',
+            'unit_number' => $booking?->unit?->number ?? '—',
             'comun_area' => $booking?->comunArea?->name ?? '—',
             'amount' => round((float) $pay->amount, 2),
             'kind' => $booking?->kind,
@@ -1172,7 +1172,7 @@ class PayController extends Controller
                 'doctype' => $request->doctype,
                 'document' => $request->document,
                 'floor' => $request->floor,
-                'departament' => $request->department,
+                'unit' => $request->unit,
                 'phone' => $request->phone,
                 'email' => $request->email,
                 'service_type' => $request->service_type,
@@ -1578,12 +1578,12 @@ class PayController extends Controller
             $query->where('type', intval($request->type));
         }
 
-        // Filtro por búsqueda (nombre de usuario o número de departamento)
+        // Filtro por búsqueda (nombre de usuario o número de unidad)
         if ($request->filled('search')) {
             $search = $request->get('search');
             $query->where(function ($q) use ($search) {
                 $q->whereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$search.'%'))
-                    ->orWhereHas('quotas.departament', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
+                    ->orWhereHas('quotas.unit', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
             });
         }
 
@@ -1745,17 +1745,17 @@ class PayController extends Controller
     {
         $chargeIds = DB::table('charge_quota')
             ->whereIn('quota_id', $quotaIds)
-            ->pluck('department_charge_id')
+            ->pluck('unit_charge_id')
             ->unique();
 
         foreach ($chargeIds as $chargeId) {
-            DB::table('department_charges')
+            DB::table('unit_charges')
                 ->where('id', $chargeId)
                 ->where('status', 1)
                 ->whereRaw('paid_installments < installments')
                 ->increment('paid_installments');
 
-            $charge = DepartmentCharge::find($chargeId);
+            $charge = UnitCharge::find($chargeId);
             if ($charge && $charge->fresh()->isFinished()) {
                 $charge->update(['status' => 2]);
             }

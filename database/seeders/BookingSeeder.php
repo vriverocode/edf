@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\ComunArea;
-use App\Models\Departament;
+use App\Models\Unit;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -31,7 +31,7 @@ class BookingSeeder extends Seeder
         'skipped' => 0,
         'duplicated' => [],
         'area_not_found' => [],
-        'departament_not_found' => [],
+        'unit_not_found' => [],
         'user_not_found' => [],
     ];
 
@@ -86,7 +86,7 @@ class BookingSeeder extends Seeder
                 'horario_fin' => $line[3],
                 'username' => $line[4],
                 'nombre_usuario' => $line[5],
-                'numero_departamento' => $line[6],
+                'numero_unidad' => $line[6],
                 'area' => $line[7],
                 'estado' => $line[8],
                 'es_reserva_exclusiva' => $line[9],
@@ -123,23 +123,23 @@ class BookingSeeder extends Seeder
             return;
         }
 
-        $departament = Departament::where('number', 'dpt-'.$row['numero_departamento'])->first();
-        if (! $departament) {
-            $this->stats['departament_not_found'][] = 'dpt-'.$row['numero_departamento'];
+        $unit = Unit::where('number', 'dpt-'.$row['numero_unidad'])->first();
+        if (! $unit) {
+            $this->stats['unit_not_found'][] = 'dpt-'.$row['numero_unidad'];
             $this->stats['skipped']++;
 
             return;
         }
 
-        if (! $departament->user_id) {
-            $this->stats['user_not_found'][] = 'dpt-'.$row['numero_departamento'].' (reserva #'.$row['id'].')';
+        if (! $unit->user_id) {
+            $this->stats['user_not_found'][] = 'dpt-'.$row['numero_unidad'].' (reserva #'.$row['id'].')';
             $this->stats['skipped']++;
 
             return;
         }
 
         $duplicate = DB::table('bookings')
-            ->where('departament_id', $departament->id)
+            ->where('unit_id', $unit->id)
             ->where('comun_area_id', $area->id)
             ->where('date', $row['fecha'])
             ->where('time_from', $row['horario_inicio'])
@@ -155,18 +155,18 @@ class BookingSeeder extends Seeder
         $this->mapping[$row['id']] = [
             'csv_user' => $row['username'],
             'csv_name' => $row['nombre_usuario'],
-            'departament' => $departament->number,
-            'user_id' => $departament->user_id,
+            'unit' => $unit->number,
+            'user_id' => $unit->user_id,
         ];
 
         $isExclusive = $row['es_reserva_exclusiva'] === 't';
         $isPendingPay = $row['estado'] === 'pendiente_pago';
 
         DB::table('bookings')->insert([
-            'user_id' => $departament->user_id,
-            'departament_id' => $departament->id,
+            'user_id' => $unit->user_id,
+            'unit_id' => $unit->id,
             'comun_area_id' => $area->id,
-            'booking_number' => $departament->user_id.'00'.$row['id'],
+            'booking_number' => $unit->user_id.'00'.$row['id'],
             'date' => $row['fecha'],
             'time_from' => $row['horario_inicio'],
             'time_to' => $row['horario_fin'],
@@ -191,10 +191,10 @@ class BookingSeeder extends Seeder
             }
         }
 
-        $departaments = $this->stats['departament_not_found'];
-        if (! empty($departaments)) {
-            $this->command->warn('Departamentos no encontrados en DB (skip):');
-            foreach (array_unique($departaments) as $item) {
+        $units = $this->stats['unit_not_found'];
+        if (! empty($units)) {
+            $this->command->warn('Unidades no encontrados en DB (skip):');
+            foreach (array_unique($units) as $item) {
                 $this->command->line('  - '.$item);
             }
         }
@@ -226,7 +226,7 @@ class BookingSeeder extends Seeder
                 ['Omitidos', $this->stats['skipped']],
                 ['Duplicados', count($this->stats['duplicated'])],
                 ['Areas no encontradas', count(array_unique($this->stats['area_not_found']))],
-                ['Departamentos no encontrados', count(array_unique($this->stats['departament_not_found']))],
+                ['Unidades no encontrados', count(array_unique($this->stats['unit_not_found']))],
                 ['Sin usuario (depto sin user_id)', count($this->stats['user_not_found'])],
             ]
         );
@@ -250,27 +250,27 @@ class BookingSeeder extends Seeder
             '| Omitidos | '.$this->stats['skipped'].' |',
             '| Duplicados | '.count($this->stats['duplicated']).' |',
             '| Areas no encontradas | '.count(array_unique($this->stats['area_not_found'])).' |',
-            '| Departamentos no encontrados | '.count(array_unique($this->stats['departament_not_found'])).' |',
+            '| Unidades no encontrados | '.count(array_unique($this->stats['unit_not_found'])).' |',
             '| Sin usuario (depto sin user_id) | '.count($this->stats['user_not_found']).' |',
             '',
-            '## Mapeo usuario CSV -> dueño del departamento',
+            '## Mapeo usuario CSV -> dueño del unidad',
             '',
-            'Los usuarios del CSV (`depa405@pacifik.com`, etc.) no existen en la BD. Se usó el `user_id` (dueño) de cada departamento según `bookings` del seeder.',
+            'Los usuarios del CSV (`depa405@pacifik.com`, etc.) no existen en la BD. Se usó el `user_id` (dueño) de cada unidad según `bookings` del seeder.',
             '',
-            '| Reserva CSV | Usuario CSV | Nombre CSV | Departamento | Usuario asignado (id) |',
+            '| Reserva CSV | Usuario CSV | Nombre CSV | Unidad | Usuario asignado (id) |',
             '| --- | --- | --- | --- | --- |',
         ];
 
         ksort($this->mapping);
         foreach ($this->mapping as $csvId => $map) {
-            $lines[] = '| '.$csvId.' | '.$map['csv_user'].' | '.$map['csv_name'].' | '.$map['departament'].' | '.$map['user_id'].' |';
+            $lines[] = '| '.$csvId.' | '.$map['csv_user'].' | '.$map['csv_name'].' | '.$map['unit'].' | '.$map['user_id'].' |';
         }
 
         $lines[] = '';
         $lines[] = '## Sin usuario (no importadas)';
         $lines[] = '';
         if (empty($this->stats['user_not_found'])) {
-            $lines[] = 'Ninguna: todos los departamentos tenían `user_id` asignado.';
+            $lines[] = 'Ninguna: todos los unidades tenían `user_id` asignado.';
         } else {
             foreach ($this->stats['user_not_found'] as $item) {
                 $lines[] = '- '.$item;

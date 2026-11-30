@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import { useUserStore } from '@/services/store/users.store';
 import { Notify } from 'quasar';
 
@@ -11,7 +11,7 @@ const props = defineProps({
 
 const emit = defineEmits(['success']);
 
-const apartmentStore = useApartmentStore();
+const unitStore = useUnitStore();
 const userStore = useUserStore();
 
 const isOpen = ref(false);
@@ -22,21 +22,21 @@ const removeResidents = ref(true);
 const availableProperties = ref([]);
 
 const unitTypes = [
-    { label: 'Departamento', value: 1 },
+    { label: 'Unidad', value: 1 },
     { label: 'Estacionamiento', value: 2 },
     { label: 'Depósito', value: 3 }
 ];
 
 const formData = ref({
     type: null,
-    apartment: { id: 0, number: 'Selecciona una unidad', residents_count: 0 }
+    unit: { id: 0, number: 'Selecciona una unidad', residents_count: 0 }
 });
 
 const hasResidents = (unit) => Number(unit?.residents_count || 0) > 0;
 
 const loadUnits = (type) => {
     loadingUnits.value = true;
-    apartmentStore.getApartmentsByFind('all', type.value)
+    unitStore.getUnitsByFind('all', type.value)
         .then(res => {
             availableProperties.value = [
                 { id: 0, number: 'Selecciona una unidad', residents_count: 0 },
@@ -55,23 +55,23 @@ const loadUnits = (type) => {
 
 // Filtro dinámico al cambiar el tipo
 watch(() => formData.value.type, (newType) => {
-    formData.value.apartment = { id: 0, number: 'Selecciona una unidad', residents_count: 0 };
+    formData.value.unit = { id: 0, number: 'Selecciona una unidad', residents_count: 0 };
     if (newType) {
         loadUnits(newType);
     }
 });
 
-watch(() => formData.value.apartment, (unit) => {
+watch(() => formData.value.unit, (unit) => {
     removeResidents.value = hasResidents(unit);
 });
 
 const handleAssign = () => {
-    if (!formData.value.apartment.id) {
+    if (!formData.value.unit.id) {
         Notify.create({ color: 'negative', message: 'Selecciona una unidad válida' });
         return;
     }
 
-    const unit = formData.value.apartment;
+    const unit = formData.value.unit;
     if (unit.user_id || hasResidents(unit)) {
         removeResidents.value = hasResidents(unit);
         confirmOpen.value = true;
@@ -82,16 +82,16 @@ const handleAssign = () => {
 };
 
 const assignUnit = (shouldRemoveResidents) => {
-    const unit = formData.value.apartment;
+    const unit = formData.value.unit;
     loading.value = true;
 
     const data = {
         user: props.userId,
-        idApartament: unit.id,
+        unitId: unit.id,
         remove_residents: shouldRemoveResidents
     };
 
-    userStore.assingApartment(data)
+    userStore.assignUnit(data)
         .then(() => {
             Notify.create({ color: 'positive', message: 'Unidad asignada con éxito' });
             emit('success');
@@ -109,7 +109,7 @@ const assignUnit = (shouldRemoveResidents) => {
 };
 
 const confirmAssignment = () => {
-    const unit = formData.value.apartment;
+    const unit = formData.value.unit;
     assignUnit(hasResidents(unit) ? removeResidents.value : false);
 };
 
@@ -119,7 +119,7 @@ const openModal = () => {
 };
 
 const closeModal = () => {
-    formData.value = { type: null, apartment: { id: 0, number: 'Selecciona una unidad', residents_count: 0 } };
+    formData.value = { type: null, unit: { id: 0, number: 'Selecciona una unidad', residents_count: 0 } };
     availableProperties.value = [];
     confirmOpen.value = false;
     removeResidents.value = true;
@@ -145,7 +145,7 @@ defineExpose({ openModal });
                         class="form__inputsRs q-mb-md" />
 
                     <div class="text-subtitle2 text-black q-mb-xs">Unidades</div>
-                    <q-select dense borderless v-model="formData.apartment" :options="availableProperties"
+                    <q-select dense borderless v-model="formData.unit" :options="availableProperties"
                         option-label="number" :disable="!formData.type" :loading="loadingUnits"
                         class="form__inputsRs">
                         <template v-slot:option="scope">
@@ -187,7 +187,7 @@ defineExpose({ openModal });
             <template v-else>
                 <q-card-section class="row items-center q-pb-none">
                     <div class="text-h6 text-bold text-black">
-                        {{ formData.apartment.user_id ? 'Confirmar transferencia' : 'Confirmar asignación' }}
+                        {{ formData.unit.user_id ? 'Confirmar transferencia' : 'Confirmar asignación' }}
                     </div>
                     <q-space />
                     <q-btn icon="eva-close-outline" flat round dense @click="closeModal" />
@@ -195,22 +195,22 @@ defineExpose({ openModal });
 
                 <q-card-section class="text-black">
                     <div class="text-subtitle1 q-mb-sm">
-                        Unidad #{{ formData.apartment.number }}
+                        Unidad #{{ formData.unit.number }}
                     </div>
 
-                    <div v-if="formData.apartment.user_id" class="q-mb-sm">
+                    <div v-if="formData.unit.user_id" class="q-mb-sm">
                         Actualmente pertenece a
-                        <span class="text-bold">{{ formData.apartment.owner?.name || 'otro usuario' }}</span>.
+                        <span class="text-bold">{{ formData.unit.owner?.name || 'otro usuario' }}</span>.
                         <span v-if="userName">Se transferirá a <span class="text-bold">{{ userName }}</span>.</span>
                     </div>
 
-                    <div v-if="hasResidents(formData.apartment)" class="q-mb-sm">
+                    <div v-if="hasResidents(formData.unit)" class="q-mb-sm">
                         Esta unidad tiene
-                        <span class="text-bold">{{ formData.apartment.residents_count }}</span>
+                        <span class="text-bold">{{ formData.unit.residents_count }}</span>
                         inquilino(s)/familiar(es) asociado(s).
                     </div>
 
-                    <q-checkbox v-if="hasResidents(formData.apartment)" v-model="removeResidents"
+                    <q-checkbox v-if="hasResidents(formData.unit)" v-model="removeResidents"
                         class="q-mt-sm" color="primary" label="Quitar inquilinos y familiares asociados" />
                 </q-card-section>
 
@@ -227,7 +227,7 @@ defineExpose({ openModal });
 </template>
 
 <style lang="scss">
-// Estilo exacto de tu archivo assingApartment.vue
+// Estilo exacto de tu archivo assignUnit.vue
 .form__inputsRs {
     & .q-field__inner {
         box-shadow: 0px 3px 5px 0px rgb(218, 218, 218);

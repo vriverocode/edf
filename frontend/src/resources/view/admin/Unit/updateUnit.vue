@@ -1,15 +1,15 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { Notify } from 'quasar'
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import { useRouter, useRoute } from 'vue-router';
 
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const router = useRouter()
 const route = useRoute()
 const loading = ref(false)
 
-// Valores alineados con Departament::getRentTypeLabelAttribute
+// Valores alineados con Unit::getRentTypeLabelAttribute
 const rentTypesOptions = [
   { label: '—', value: 0 },
   { label: 'Propietario', value: 1 },
@@ -29,10 +29,10 @@ const formData = ref({
   is_for_test: false
 })
 
-const getApartmentData = async () => {
+const getUnitData = async () => {
   try {
     const id = route.params.id
-    const response = await apartmentStore.getApartmentById(id)
+    const response = await unitStore.getUnitById(id)
     if (response.code === 200) {
       formData.value = {
         number: response.data.number,
@@ -52,11 +52,11 @@ const getApartmentData = async () => {
   }
 }
 
-const updateApartment = () => {
+const updateUnit = () => {
   loading.value = true
   console.log(formData.value.is_for_test)
   formData.value.is_for_test = formData.value.is_for_test ? 1 : 0
-  apartmentStore.updateApartment(route.params.id, formData.value)
+  unitStore.updateUnit(route.params.id, formData.value)
     .then((response) => {
       if (response.code !== 200) throw response
       showNotify('positive', 'Inmobiliario actualizado con éxito')
@@ -90,7 +90,7 @@ const showNotify = (type, text) => {
 }
 
 onMounted(() => {
-  getApartmentData()
+  getUnitData()
 })
 </script>
 
@@ -100,10 +100,10 @@ onMounted(() => {
     Editar Inmobiliario
   </div>
 
-  <q-form @submit="updateApartment">
+  <q-form @submit="updateUnit">
     <div class="row pb-8">
       <div class="col-md-6 col-12 mt-1 px-2 md:px-12">
-        <div class="text-subtitle2 text-black">Número de departamento</div>
+        <div class="text-subtitle2 text-black">Número de unidad</div>
         <q-input dense borderless v-model="formData.number" class="form__inputsR mt-1" color="primary" 
           :rules="[val => val && val.length > 0 || 'El número es necesario']" />
       </div>

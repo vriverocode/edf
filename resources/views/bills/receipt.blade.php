@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Recibo de Mantenimiento - {{ $departament->number }}</title>
+    <title>Recibo de Mantenimiento - {{ $unit->number }}</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 9px; color: #222; line-height: 1.3; }
@@ -82,14 +82,14 @@
         </div>
         <div class="info-cell" style="width: 25%;">
             <div class="label">CÓDIGO SERVICIO</div>
-            <div class="value">PAC{{ $departament->number }}</div>
+            <div class="value">PAC{{ $unit->number }}</div>
         </div>
     </div>
 
     <div class="info-row">
         <div class="info-cell" style="width: 20%;">
             <div class="label">PREDIO</div>
-            <div class="value">{{ $departament->number }}</div>
+            <div class="value">{{ $unit->number }}</div>
         </div>
         <div class="info-cell" style="width: 20%;">
             <div class="label">TOTAL CUOTA MES</div>
@@ -120,7 +120,7 @@
         </div>
         <div class="info-cell" style="width: 34%;">
             <div class="label">TIPO DE ÁREA</div>
-            <div class="value">{{ $departament->type_label }}</div>
+            <div class="value">{{ $unit->type_label }}</div>
         </div>
     </div>
 

@@ -94,7 +94,7 @@ const formatMoney = (v) => `S/. ${(Number(v) || 0).toFixed(2)}`
 const getQuotaDetail = (row) => {
   if (row.quotas_count === 1 && row.quotas.length === 1) {
     const q = row.quotas[0]
-    return `${q.department} - ${q.month_label}`
+    return `${q.unit} - ${q.month_label}`
   }
   return null
 }
@@ -154,7 +154,7 @@ onMounted(() => {
   <div class="q-py-md md:px-36 px-2">
     <div class="row q-mb-md q-col-gutter-sm items-center">
       <div class="col-12 col-md-4">
-        <q-input v-model="search" dense borderless class="form__inputsRDelinquents" label="Buscar por nombre, DNI o departamento..."
+        <q-input v-model="search" dense borderless class="form__inputsRDelinquents" label="Buscar por nombre, DNI o unidad..."
           clearable color="primary" @update:model-value="onSearchChange">
           <template #prepend>
             <q-icon name="eva-search-outline" />
@@ -241,8 +241,8 @@ onMounted(() => {
                 <div v-if="!row.email && !row.phone" class="text-grey-6">—</div>
               </div>
               <div class="repbok-cell" data-title="Unidades (Deuda)">
-                <q-chip v-for="dept in row.departments" :key="dept" size="0.8rem" color="primary" text-color="white" class="q-mr-xs q-mb-xs">{{ dept }}</q-chip>
-                <div v-if="!row.departments.length" class="text-grey-6 text-caption">—</div>
+                <q-chip v-for="dept in row.units" :key="dept" size="0.8rem" color="primary" text-color="white" class="q-mr-xs q-mb-xs">{{ dept }}</q-chip>
+                <div v-if="!row.units.length" class="text-grey-6 text-caption">—</div>
               </div>
               <div class="repbok-cell" data-title="N° Cuotas">
                 <div>{{ row.quotas_count }}</div>
@@ -261,14 +261,14 @@ onMounted(() => {
               class="repbok-detail-wrapper">
                 <div class="repbok-detail-table">
                   <div class="repbok-detail-header">
-                    <div class="repbok-detail-cell">Departamento</div>
+                    <div class="repbok-detail-cell">Unidad</div>
                     <div class="repbok-detail-cell repbok-detail-center">Mes</div>
                     <div class="repbok-detail-cell repbok-detail-center">Vencimiento</div>
                     <div class="repbok-detail-cell">Responsable</div>
                     <div class="repbok-detail-cell repbok-detail-right">Monto</div>
                   </div>
                   <div class="repbok-detail-row" v-for="q in row.quotas" :key="q.id">
-                    <div class="repbok-detail-cell" data-label="Departamento">{{ q.department }}</div>
+                    <div class="repbok-detail-cell" data-label="Unidad">{{ q.unit }}</div>
                     <div class="repbok-detail-cell " data-label="Mes">{{ q.month_label }}</div>
                     <div class="repbok-detail-cell " data-label="Vencimiento">{{ q.due_date }}</div>
                     <div class="repbok-detail-cell" data-label="Responsable">

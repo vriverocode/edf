@@ -73,7 +73,7 @@ onMounted(() => {
           Medicion de agua - {{ monthLabel(detail.month) }} {{ detail.year }}
         </div>
         <div class="text-grey-7 mt-1">
-          Dpto: {{ detail.departament?.number || '-' }}
+          Dpto: {{ detail.unit?.number || '-' }}
         </div>
         <div class="text-grey-7 mt-1">
           Registrado: {{ detail.created_at ? moment(detail.created_at).format('DD/MM/YYYY HH:mm') : '-' }}

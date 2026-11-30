@@ -184,16 +184,16 @@ class EventController extends Controller
         }
 
         $mapUsers = function ($ids) {
-            return User::with('apartaments')->whereIn('id', $ids)->get()->map(function ($user) {
+            return User::with('apartmentUnits')->whereIn('id', $ids)->get()->map(function ($user) {
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                     'phone' => $user->phone,
-                    'departments' => $user->apartaments->map(function ($departament) {
+                    'units' => $user->apartmentUnits->map(function ($unit) {
                         return [
-                            'number' => $departament->number,
-                            'type_label' => $departament->type_label,
+                            'number' => $unit->number,
+                            'type_label' => $unit->type_label,
                         ];
                     })->values(),
                 ];

@@ -89,14 +89,14 @@
     <div class="wrapper">
         <div class="container">
             <div class="header">
-                <h1>{{ $urbanismoName }}</h1>
+                <h1>{{ $communityName }}</h1>
                 <div class="subtitle">Activación de cuenta</div>
             </div>
 
             <div class="content">
                 <p>Estimado(a) <strong>{{ $userName }}</strong>,</p>
 
-                <p>Se creó una cuenta para ti en la plataforma de gestión de <strong>{{ $urbanismoName }}</strong>.</p>
+                <p>Se creó una cuenta para ti en la plataforma de gestión de <strong>{{ $communityName }}</strong>.</p>
 
                 <p>Para ingresar, crea tu contraseña definitiva haciendo clic en el siguiente botón:</p>
 
@@ -120,7 +120,7 @@
             </div>
 
             <div class="footer">
-                Este mensaje fue generado automáticamente por el sistema de gestión de {{ $urbanismoName }}.<br>
+                Este mensaje fue generado automáticamente por el sistema de gestión de {{ $communityName }}.<br>
                 Por favor, no responda directamente a este correo.
             </div>
         </div>

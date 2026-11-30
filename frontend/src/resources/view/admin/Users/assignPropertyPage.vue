@@ -46,7 +46,7 @@ const loadData = async () => {
 };
 
 const getTypeName = (type) => {
-  const names = { 1: 'Departamento', 2: 'Estacionamiento', 3: 'Depósito' };
+  const names = { 1: 'Unidad', 2: 'Estacionamiento', 3: 'Depósito' };
   return names[type] || 'Unidad';
 };
 
@@ -83,7 +83,7 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
             </div>
           </div>
           <div style="height: 80%; overflow: auto;" class="pt-2 pb-8 ">
-            <q-expansion-item v-for="apartment in user.units" :key="apartment.id" class="aparmentExpand mb-4">
+            <q-expansion-item v-for="unit in user.units" :key="unit.id" class="unitExpand mb-4">
               <template v-slot:header>
                 <q-item-section
                   class="bg-white rounded-xl w-full shadow-md border border-gray-100 overflow-hidden md:mb-5 "
@@ -91,10 +91,10 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
 
                   <div class="px-4 pb-4 pt-2 border-b border-dashed border-gray-300">
                     <div class="flex justify-between items-start pl-1">
-                      <span :class="'bg-' + (apartment?.status_color || 'positive')"
-                        class="inline-block px-3 py-2 text-xs font-bold text-white badgeApartment"
+                      <span :class="'bg-' + (unit?.status_color || 'positive')"
+                        class="inline-block px-3 py-2 text-xs font-bold text-white badgeUnit"
                         style="text-transform: uppercase;">
-                        {{ apartment?.status_label || 'OCUPADA' }}
+                        {{ unit?.status_label || 'OCUPADA' }}
                       </span>
                     </div>
 
@@ -105,7 +105,7 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
 
                       <div class="flex-1 space-y-1">
                         <h3 class="text-lg font-bold text-gray-900 mb-1 text-uppercase">
-                          #{{ apartment.number }}
+                          #{{ unit.number }}
                         </h3>
                         <div class="flex items-center text-sm text-gray-700">
                           <svg style="transform: translateX(-3px);" width="1.6rem" height="1.6rem" viewBox="0 0 64 64"
@@ -130,7 +130,7 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
                             </g>
                           </svg>
 
-                          <span class="font-medium"> Piso {{ apartment?.floor || '--' }}</span>
+                          <span class="font-medium"> Piso {{ unit?.floor || '--' }}</span>
                         </div>
                       </div>
                     </div>
@@ -140,7 +140,7 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
                     <div class="flex justify-between items-center">
                       <q-chip label="Al día" color="positive" text-color="white" />
                       <div class="flex items-center">
-                        <q-btn flat rounded size="sm" class="ml-3" @click="showPick(apartment.number)">
+                        <q-btn flat rounded size="sm" class="ml-3" @click="showPick(unit.number)">
                           <q-tooltip class="bg-primary  text-white text-body2" :offset="[10, 10]">
                             Ver detalles
                           </q-tooltip>
@@ -161,35 +161,35 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
                     <div class="col-12 col-md-6">
                       <div class="flex my-2">
                         <div class="text-black font-medium">Dirección:</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.address }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.address }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">% de participación:</div>
-                        <div class="ml-1 text-black font-medium">%{{ parseFloat(apartment.participation_percentage).toFixed(6) }}</div>
+                        <div class="ml-1 text-black font-medium">%{{ parseFloat(unit.participation_percentage).toFixed(6) }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Tipo:</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.type_label }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.type_label }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Nro interno:</div>
-                        <div class="ml-1 text-black font-medium">{{ internalNumber(apartment.number) }}</div>
+                        <div class="ml-1 text-black font-medium">{{ internalNumber(unit.number) }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Número:</div>
-                        <div class="ml-1 text-black font-medium">{{ internalNumber(apartment.number) }}</div>
+                        <div class="ml-1 text-black font-medium">{{ internalNumber(unit.number) }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Área ocupada (m²):</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.area }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.area }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Sector / Bloque:</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.block }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.block }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Descripcion:</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.description }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.description }}</div>
                       </div>
                     </div>
                     <div class="col-12 col-md-6">
@@ -207,11 +207,11 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Área de terreno (m²):</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.area }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.area }}</div>
                       </div>
                       <div class="flex my-2">
                         <div class="text-black font-medium">Nro. Piso:</div>
-                        <div class="ml-1 text-black font-medium">{{ apartment.floor }}</div>
+                        <div class="ml-1 text-black font-medium">{{ unit.floor }}</div>
                       </div>
                     </div>
                   </div>
@@ -240,8 +240,8 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
         <div v-else class="flex flex-col items-center justify-center py-20">
           <div class="w-28 h-28 bg-blue-100 rounded-full flex items-center justify-center mb-6"
             v-html="iconsApp.building" />
-          <h3 class="text-lg font-semibold text-gray-900 mb-2">Departamento no asignado 🤔</h3>
-          <p class="text-gray-600 text-center mb-6 px-8">Todavia no tienes departamentos asignado, comunicate con el
+          <h3 class="text-lg font-semibold text-gray-900 mb-2">Unidad no asignado 🤔</h3>
+          <p class="text-gray-600 text-center mb-6 px-8">Todavia no tienes unidades asignado, comunicate con el
             administrador o el personal de soporte</p>
           <q-btn color="primary" class="full-width" style="border-radius: 0.5rem; max-width: 20rem;"
             @click="addNewUnit()">
@@ -257,12 +257,12 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
 </template>
 
 <style>
-.aparmentExpand .q-item {
+.unitExpand .q-item {
   padding: 0px;
   border-radius: 42px;
 }
 
-.aparmentExpand .q-focus-helper {
+.unitExpand .q-focus-helper {
   display: none;
 }
 
@@ -271,7 +271,7 @@ watch(() => user.value?.units, calculateTotalParticipation, { immediate: true })
 }
 
 /* Estilos adicionales si es necesario */
-.badgeApartment {
+.badgeUnit {
   position: absolute;
   right: 0;
   border-bottom-left-radius: 0.5rem;

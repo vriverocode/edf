@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AirbnbRent;
-use App\Models\Departament;
-use App\Models\PeoplesXDepartaments;
 use App\Models\Rol;
+use App\Models\Unit;
+use App\Models\UnitTenant;
 use App\Models\User;
 use App\Models\Visit;
 use App\Notifications\RealtimeNotification;
@@ -20,26 +20,26 @@ use Illuminate\Support\Facades\Validator;
 class VisitController extends Controller
 {
     /**
-     * Obtiene las visitas registradas en los departamentos del usuario (como propietario o residente).
+     * Obtiene las visitas registradas en las unidades del usuario (como propietario o residente).
      */
     public function getVisitsByUser(Request $request)
     {
         $user = $request->user();
         $search = trim((string) $request->query('search', ''));
         $statusFilters = $this->parseStatusFilters($request->query('status', []));
-        $departamentId = $request->query('departament_id');
+        $unitId = $request->query('unit_id');
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
         $perPage = (int) ($request->query('per_page') ?: 15);
-        $ownedIds = $user->apartaments()->pluck('id');
-        $residentIds = PeoplesXDepartaments::where('user_id', $user->id)->pluck('departament_id');
-        $apartmentIds = $ownedIds->merge($residentIds)->unique()->values();
+        $ownedIds = $user->apartmentUnits()->pluck('id');
+        $residentIds = UnitTenant::where('user_id', $user->id)->pluck('unit_id');
+        $unitIds = $ownedIds->merge($residentIds)->unique()->values();
 
-        $visitsQuery = Visit::with('departament')
-            ->whereIn('departament_id', $apartmentIds)
+        $visitsQuery = Visit::with('unit')
+            ->whereIn('unit_id', $unitIds)
             ->where('date', '>=', Carbon::today()->toDateString())
-            ->when($departamentId, function ($query) use ($departamentId) {
-                $query->where('departament_id', (int) $departamentId);
+            ->when($unitId, function ($query) use ($unitId) {
+                $query->where('unit_id', (int) $unitId);
             })
             ->when(count($statusFilters) > 0, function ($query) use ($statusFilters) {
                 $query->whereIn('status', $statusFilters);
@@ -55,8 +55,8 @@ class VisitController extends Controller
                     $subQuery->where('fullname', 'like', "%{$search}%")
                         ->orWhere('dni', 'like', "%{$search}%")
                         ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhereHas('departament', function ($departamentQuery) use ($search) {
-                            $departamentQuery->where('number', 'like', "%{$search}%");
+                        ->orWhereHas('unit', function ($unitQuery) use ($search) {
+                            $unitQuery->where('number', 'like', "%{$search}%");
                         });
                 });
             })
@@ -76,7 +76,7 @@ class VisitController extends Controller
                 'description' => $visit->description,
                 'date' => $visit->date,
                 'hour' => $visit->hour,
-                'departament' => $visit->departament,
+                'unit' => $visit->unit,
                 'created_at' => $visit->created_at,
                 'status_label' => $visit->status_label,
                 'status_color' => $visit->status_color,
@@ -103,18 +103,18 @@ class VisitController extends Controller
         $isStaff = in_array($user->rol_id, [Rol::ADMIN, Rol::SUPER_ADMIN, Rol::TRABAJADOR]);
 
         if (! $isStaff) {
-            $ownedIds = $user->apartaments()->pluck('id');
-            $residentIds = PeoplesXDepartaments::where('user_id', $user->id)->pluck('departament_id');
-            $apartmentIds = $ownedIds->merge($residentIds)->unique()->values();
+            $ownedIds = $user->apartmentUnits()->pluck('id');
+            $residentIds = UnitTenant::where('user_id', $user->id)->pluck('unit_id');
+            $unitIds = $ownedIds->merge($residentIds)->unique()->values();
 
-            if (! $apartmentIds->contains((int) $request->departament_id)) {
-                return $this->returnFail(403, 'No puedes registrar visitas para este departamento');
+            if (! $unitIds->contains((int) $request->unit_id)) {
+                return $this->returnFail(403, 'No puedes registrar visitas para esta unidad');
             }
         }
 
         try {
             $visit = Visit::create([
-                'departament_id' => $request->departament_id,
+                'unit_id' => $request->unit_id,
                 'created_by' => $request->user()->id,
                 'fullname' => $request->fullname,
                 'dni' => $request->dni,
@@ -145,7 +145,7 @@ class VisitController extends Controller
     private function sendVisitCreatedNotification(Visit $visit): void
     {
         try {
-            $visit->loadMissing('departament');
+            $visit->loadMissing('unit');
 
             $users = User::whereIn('rol_id', [Rol::ADMIN, Rol::SUPER_ADMIN, Rol::TRABAJADOR])
                 ->where('status', 1)
@@ -160,11 +160,11 @@ class VisitController extends Controller
 
             Notification::send($users, new RealtimeNotification(
                 title: 'Nueva visita registrada',
-                message: 'Visita de '.$visit->fullname.' - Apt. '.($visit->departament?->number ?? '-').' el '.$date.$hour.' (pendiente de llegada)',
+                message: 'Visita de '.$visit->fullname.' - Apt. '.($visit->unit?->number ?? '-').' el '.$date.$hour.' (pendiente de llegada)',
                 url: '/security/visit/list?status=1',
                 meta: [
                     'visit_id' => $visit->id,
-                    'departament_id' => $visit->departament_id,
+                    'unit_id' => $visit->unit_id,
                     'icon' => 'eva-person-outline',
                 ]
             ));
@@ -175,20 +175,20 @@ class VisitController extends Controller
     }
 
     /**
-     * Notifica al responsable del departamento (inquilino activo o propietario)
+     * Notifica al responsable dla unidad (inquilino activo o propietario)
      * cuando la visita es creada por admin/super-admin/trabajador.
      */
     private function sendVisitResponsibleNotification(Visit $visit, User $creator): void
     {
         try {
-            $visit->loadMissing('departament.owner');
-            $departament = $visit->departament;
+            $visit->loadMissing('unit.owner');
+            $unit = $visit->unit;
 
-            if (! $departament) {
+            if (! $unit) {
                 return;
             }
 
-            $responsible = $departament->activeTenantPivot()?->user ?: $departament->owner;
+            $responsible = $unit->activeTenantPivot()?->user ?: $unit->owner;
 
             if (! $responsible || (int) $responsible->id === (int) $creator->id) {
                 return;
@@ -198,18 +198,18 @@ class VisitController extends Controller
             $hour = $visit->hour ? ' a las '.$visit->hour : '';
 
             $responsible->notify(new RealtimeNotification(
-                title: 'Visita registrada en tu departamento',
-                message: 'Se registró la visita de '.$visit->fullname.' en el Apt. '.$departament->number.' el '.$date.$hour.' (pendiente de llegada)',
+                title: 'Visita registrada en tu unidad',
+                message: 'Se registró la visita de '.$visit->fullname.' en el Apt. '.$unit->number.' el '.$date.$hour.' (pendiente de llegada)',
                 url: '/client/visits/view/'.$visit->id,
                 meta: [
                     'visit_id' => $visit->id,
-                    'departament_id' => $visit->departament_id,
+                    'unit_id' => $visit->unit_id,
                     'icon' => 'person',
                 ]
             ));
         } catch (\Throwable $e) {
             // Silenciar errores de notificación para no romper el alta de la visita
-            Log::error('Error al notificar visita al responsable del departamento: '.$e->getMessage());
+            Log::error('Error al notificar visita al responsable dla unidad: '.$e->getMessage());
         }
     }
 
@@ -221,12 +221,12 @@ class VisitController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
         $statusFilters = $this->parseStatusFilters($request->query('status', []));
-        $departamentId = $request->query('departament_id');
+        $unitId = $request->query('unit_id');
 
-        $visits = Visit::with(['departament', 'airbnb'])
+        $visits = Visit::with(['unit', 'airbnb'])
             ->where('airbnb_rent_id', null)
-            ->when($departamentId, function ($query) use ($departamentId) {
-                $query->where('departament_id', (int) $departamentId);
+            ->when($unitId, function ($query) use ($unitId) {
+                $query->where('unit_id', (int) $unitId);
             })
             ->when(count($statusFilters) > 0, function ($query) use ($statusFilters) {
                 $query->whereIn('status', $statusFilters);
@@ -236,8 +236,8 @@ class VisitController extends Controller
                     $subQuery->where('fullname', 'like', "%{$search}%")
                         ->orWhere('dni', 'like', "%{$search}%")
                         ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhereHas('departament', function ($departamentQuery) use ($search) {
-                            $departamentQuery->where('number', 'like', "%{$search}%");
+                        ->orWhereHas('unit', function ($unitQuery) use ($search) {
+                            $unitQuery->where('number', 'like', "%{$search}%");
                         });
                 });
             })
@@ -253,11 +253,11 @@ class VisitController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
         $statusFilters = $this->parseStatusFilters($request->query('status', []));
-        $departamentId = $request->query('departament_id');
+        $unitId = $request->query('unit_id');
 
-        $visits = AirbnbRent::with(['guest', 'departament', 'user', 'creator'])// Pendiente de llegada
-            ->when($departamentId, function ($query) use ($departamentId) {
-                $query->where('departament_id', (int) $departamentId);
+        $visits = AirbnbRent::with(['guest', 'unit', 'user', 'creator'])// Pendiente de llegada
+            ->when($unitId, function ($query) use ($unitId) {
+                $query->where('unit_id', (int) $unitId);
             })
             ->when(count($statusFilters) > 0, function ($query) use ($statusFilters) {
                 $query->whereIn('status', $statusFilters);
@@ -266,8 +266,8 @@ class VisitController extends Controller
                 $query->where(function ($subQuery) use ($search) {
                     $subQuery->where('name_to', 'like', "%{$search}%")
                         ->orWhere('quantity', 'like', "%{$search}%")
-                        ->orWhereHas('departament', function ($departamentQuery) use ($search) {
-                            $departamentQuery->where('number', 'like', "%{$search}%");
+                        ->orWhereHas('unit', function ($unitQuery) use ($search) {
+                            $unitQuery->where('number', 'like', "%{$search}%");
                         })
                         ->orWhereHas('guest', function ($guestQuery) use ($search) {
                             $guestQuery->where('fullname', 'like', "%{$search}%")
@@ -287,63 +287,63 @@ class VisitController extends Controller
     public function getVisitFilterOptionsByUser(Request $request)
     {
         $user = $request->user();
-        $ownedIds = $user->apartaments()->pluck('id');
-        $residentIds = PeoplesXDepartaments::where('user_id', $user->id)->pluck('departament_id');
-        $apartmentIds = $ownedIds->merge($residentIds)->unique()->values();
+        $ownedIds = $user->apartmentUnits()->pluck('id');
+        $residentIds = UnitTenant::where('user_id', $user->id)->pluck('unit_id');
+        $unitIds = $ownedIds->merge($residentIds)->unique()->values();
 
-        $apartments = Departament::query()
-            ->whereIn('id', $apartmentIds)
+        $units = Unit::query()
+            ->whereIn('id', $unitIds)
             ->whereHas('visits')
             ->orderBy('number', 'asc')
             ->get(['id', 'number'])
-            ->map(function ($departament) {
+            ->map(function ($unit) {
                 return [
-                    'label' => 'Apt. #'.$departament->number,
-                    'value' => $departament->id,
+                    'label' => 'Apt. #'.$unit->number,
+                    'value' => $unit->id,
                 ];
             })
             ->values();
 
         return $this->returnSuccess(200, [
             'statuses' => $this->getVisitStatusOptions(),
-            'apartments' => $apartments,
+            'units' => $units,
         ]);
     }
 
     public function getVisitFilterOptionsForSecurity(Request $request)
     {
-        $apartments = Departament::query()
+        $units = Unit::query()
             ->whereHas('visits', function ($query) {
                 $query->whereNull('airbnb_rent_id');
             })
             ->orderBy('number', 'asc')
             ->get(['id', 'number'])
-            ->map(function ($departament) {
+            ->map(function ($unit) {
                 return [
-                    'label' => 'Apt. #'.$departament->number,
-                    'value' => $departament->id,
+                    'label' => 'Apt. #'.$unit->number,
+                    'value' => $unit->id,
                 ];
             })
             ->values();
 
         return $this->returnSuccess(200, [
             'statuses' => $this->getVisitStatusOptions(),
-            'apartments' => $apartments,
+            'units' => $units,
         ]);
     }
 
     public function getAirbnbFilterOptionsForSecurity(Request $request)
     {
-        $apartments = Departament::query()
+        $units = Unit::query()
             ->whereHas('visits', function ($query) {
                 $query->whereNotNull('airbnb_rent_id');
             })
             ->orderBy('number', 'asc')
             ->get(['id', 'number'])
-            ->map(function ($departament) {
+            ->map(function ($unit) {
                 return [
-                    'label' => 'Apt. #'.$departament->number,
-                    'value' => $departament->id,
+                    'label' => 'Apt. #'.$unit->number,
+                    'value' => $unit->id,
                 ];
             })
             ->values();
@@ -354,7 +354,7 @@ class VisitController extends Controller
                 ['label' => 'Pendiente de llegada', 'value' => 1],
                 ['label' => 'Completada', 'value' => 2],
             ],
-            'apartments' => $apartments,
+            'units' => $units,
         ]);
     }
 
@@ -449,7 +449,7 @@ class VisitController extends Controller
 
     private function sendVisitArrivedNotification(Visit $visit): void
     {
-        $visit->loadMissing('departament.owner');
+        $visit->loadMissing('unit.owner');
 
         $recipient = null;
         if (! empty($visit->created_by)) {
@@ -457,7 +457,7 @@ class VisitController extends Controller
         }
 
         if (! $recipient) {
-            $recipient = $visit->departament?->owner;
+            $recipient = $visit->unit?->owner;
         }
 
         if (! $recipient) {
@@ -467,11 +467,11 @@ class VisitController extends Controller
         try {
             $recipient->notify(new RealtimeNotification(
                 title: 'Visita confirmada',
-                message: 'La llegada de '.$visit->fullname.' fue confirmada en la unidad '.($visit->departament?->number ?? '-'),
+                message: 'La llegada de '.$visit->fullname.' fue confirmada en la unidad '.($visit->unit?->number ?? '-'),
                 url: '/client/visits/view/'.$visit->id,
                 meta: [
                     'visit_id' => $visit->id,
-                    'departament_id' => $visit->departament_id,
+                    'unit_id' => $visit->unit_id,
                     'status' => (int) $visit->status,
                 ]
             ));
@@ -483,14 +483,14 @@ class VisitController extends Controller
     public function show(Request $request, int $id)
     {
         $user = $request->user();
-        $ownedIds = $user->apartaments()->pluck('id');
-        $residentIds = PeoplesXDepartaments::where('user_id', $user->id)->pluck('departament_id');
-        $apartmentIds = $ownedIds->merge($residentIds)->unique()->values();
-        $visit = Visit::with(['departament.owner', 'airbnb.guest'])->find($id);
+        $ownedIds = $user->apartmentUnits()->pluck('id');
+        $residentIds = UnitTenant::where('user_id', $user->id)->pluck('unit_id');
+        $unitIds = $ownedIds->merge($residentIds)->unique()->values();
+        $visit = Visit::with(['unit.owner', 'airbnb.guest'])->find($id);
         if (! $visit) {
             return $this->returnFail(404, 'Visita no encontrada');
         }
-        if (! $apartmentIds->contains($visit->departament_id)) {
+        if (! $unitIds->contains($visit->unit_id)) {
             return $this->returnFail(403, 'No tienes permisos para ver esta visita');
         }
         $visitData = [
@@ -502,7 +502,7 @@ class VisitController extends Controller
             'description' => $visit->description,
             'date' => $visit->date,
             'hour' => $visit->hour,
-            'departament' => $visit->departament,
+            'unit' => $visit->unit,
             'created_at' => $visit->created_at,
             'status' => $visit->status,
             'status_label' => $visit->status_label,
@@ -523,11 +523,11 @@ class VisitController extends Controller
         }
 
         $user = $request->user();
-        $ownedIds = $user->apartaments()->pluck('id');
-        $residentIds = PeoplesXDepartaments::where('user_id', $user->id)->pluck('departament_id');
-        $apartmentIds = $ownedIds->merge($residentIds)->unique()->values();
+        $ownedIds = $user->apartmentUnits()->pluck('id');
+        $residentIds = UnitTenant::where('user_id', $user->id)->pluck('unit_id');
+        $unitIds = $ownedIds->merge($residentIds)->unique()->values();
 
-        if (! $apartmentIds->contains($visit->departament_id) && $user->rol_id !== Rol::ADMIN) {
+        if (! $unitIds->contains($visit->unit_id) && $user->rol_id !== Rol::ADMIN) {
             return $this->returnFail(403, 'No tienes permisos para eliminar esta visita');
         }
 
@@ -543,7 +543,7 @@ class VisitController extends Controller
     private function validateFieldsFromInput($inputs)
     {
         $rules = [
-            'departament_id' => ['required', 'numeric'],
+            'unit_id' => ['required', 'numeric'],
             'fullname' => ['required', 'regex:/^[a-zA-ZÀ-ÿ0-9 .\-]+$/u'],
             'dni' => ['nullable', 'regex:/^[0-9A-Za-z.\-]+$/'],
             'type' => ['required', 'numeric', 'between:1,5'],
@@ -553,8 +553,8 @@ class VisitController extends Controller
         ];
 
         $messages = [
-            'departament_id.required' => 'El departamento es requerido',
-            'departament_id.numeric' => 'El departamento no es válido',
+            'unit_id.required' => 'La unidad es requerido',
+            'unit_id.numeric' => 'La unidad no es válido',
             'fullname.required' => 'El nombre del visitante es requerido',
             'fullname.regex' => 'El nombre del visitante no es válido',
             'dni.required' => 'El documento de identidad es requerido',

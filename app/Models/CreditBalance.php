@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class CreditBalance extends Model
 {
     protected $fillable = [
-        'departament_id',
+        'unit_id',
         'balance',
         'applicable_month',
         'applicable_year',
@@ -21,13 +21,13 @@ class CreditBalance extends Model
         'applicable_year' => 'integer',
     ];
 
-    public function departament(): BelongsTo
+    public function unit(): BelongsTo
     {
-        return $this->belongsTo(Departament::class);
+        return $this->belongsTo(Unit::class);
     }
 
     public function transactions(): HasMany
     {
-        return $this->hasMany(CreditTransaction::class, 'departament_id', 'departament_id');
+        return $this->hasMany(CreditTransaction::class, 'unit_id', 'unit_id');
     }
 }

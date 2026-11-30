@@ -2,12 +2,12 @@
 import { onMounted, ref, computed } from 'vue'
 import { Notify } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
-import { useApartmentStore } from '@/services/store/apartment.store'
+import { useUnitStore } from '@/services/store/unit.store'
 import { useWaterReadingsStore } from '@/services/store/waterReadings.store'
 
 const route = useRoute()
 const router = useRouter()
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const waterReadingsStore = useWaterReadingsStore()
 
 const readingId = route.params.id
@@ -51,10 +51,10 @@ const monthOptions = [
   { value: 12, name: 'Diciembre' }
 ]
 
-const departamentOptions = ref([])
+const unitOptions = ref([])
 
 const formData = ref({
-  departament: null,
+  unit: null,
   is_common: false,
   month: null,
   year: new Date().getFullYear(),
@@ -72,17 +72,17 @@ const showNotify = (type, text) => {
   })
 }
 
-const searchDepartaments = async (find) => {
+const searchUnits = async (find) => {
   deptLoading.value = true
   try {
-    const response = await apartmentStore.getApartmentsByFind(find || '')
+    const response = await unitStore.getUnitsByFind(find || '')
     const items = response?.data || []
-    departamentOptions.value = items.map((d) => ({
+    unitOptions.value = items.map((d) => ({
       label: `${d.number}`,
       value: d.id
     }))
   } catch (e) {
-    departamentOptions.value = []
+    unitOptions.value = []
   } finally {
     deptLoading.value = false
   }
@@ -96,8 +96,8 @@ const loadReading = async () => {
 
     formData.value.is_common = !!r.is_common
     if (!formData.value.is_common) {
-      await searchDepartaments(r.departament?.number || '')
-      formData.value.departament = { label: r.departament?.number ?? String(r.departament_id), value: r.departament_id }
+      await searchUnits(r.unit?.number || '')
+      formData.value.unit = { label: r.unit?.number ?? String(r.unit_id), value: r.unit_id }
     }
     formData.value.month = monthOptions.find(m => m.value === r.month) || null
     formData.value.year = r.year
@@ -116,7 +116,7 @@ const submit = async () => {
   try {
     const payload = new FormData()
     if (!formData.value.is_common) {
-      payload.append('departament_id', String(formData.value.departament?.value || ''))
+      payload.append('unit_id', String(formData.value.unit?.value || ''))
     }
     payload.append('is_common', formData.value.is_common ? '1' : '0')
     payload.append('month', String(formData.value.month?.value || ''))
@@ -190,11 +190,11 @@ onMounted(() => {
         </div>
 
         <div v-if="!formData.is_common" class="col-12 mt-1  px-2 md:px-12">
-          <div class="text-subtitle2 text-black">Departamento</div>
-          <q-select dense borderless class="form__inputsR mt-1" v-model="formData.departament"
-            :options="departamentOptions" option-label="label" option-value="value" use-input input-debounce="250"
-            :loading="deptLoading" @filter="(val, update) => { update(() => searchDepartaments(val)) }"
-            :rules="[val => !!val || 'El departamento es requerido']" />
+          <div class="text-subtitle2 text-black">Unidad</div>
+          <q-select dense borderless class="form__inputsR mt-1" v-model="formData.unit"
+            :options="unitOptions" option-label="label" option-value="value" use-input input-debounce="250"
+            :loading="deptLoading" @filter="(val, update) => { update(() => searchUnits(val)) }"
+            :rules="[val => !!val || 'La unidad es requerido']" />
         </div>
 
         <div class="col-md-6 col-12 mt-1 px-2 md:px-12">

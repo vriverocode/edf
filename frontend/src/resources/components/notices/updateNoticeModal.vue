@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { useNoticeStore } from '@//services/store/notice.store';
-import { useApartmentStore } from '@/services/store/apartment.store';
+import { useUnitStore } from '@/services/store/unit.store';
 import { useUserStore } from '@/services/store/users.store';
 import { Notify } from 'quasar';
 
@@ -11,7 +11,7 @@ const props = defineProps({
   notice: Object
 })
 const noticeStore = useNoticeStore();
-const apartmentStore = useApartmentStore()
+const unitStore = useUnitStore()
 const userStore = useUserStore()
 const loading = ref(false)
 const dialog = ref(props.dialog)
@@ -27,13 +27,13 @@ const segmentOptions = [
   { value: 'all', label: 'Todos los residentes' },
   { value: 'tower', label: 'Por torre' },
   { value: 'floor', label: 'Por piso' },
-  { value: 'department', label: 'Por departamento' },
+  { value: 'unit', label: 'Por unidad' },
   { value: 'user', label: 'Por usuario' },
 ]
 
 const loadDeptOptions = async () => {
   try {
-    const res = await apartmentStore.getPaginationApartment({ page: 1, search: '', filter: 0, type: 0, per_page: 999 })
+    const res = await unitStore.getPaginationUnit({ page: 1, search: '', filter: 0, type: 0, per_page: 999 })
     const list = res?.data?.data || []
     deptOptions.value = list.map(d => ({ label: `#${d.number} — ${d.address || ''}`, value: d.id }))
   } catch {
@@ -255,8 +255,8 @@ watch(() => props.dialog, (newValue) => {
               <q-input dense borderless v-model="floorInput" placeholder="Ej: 1, 2, 3"
                 class="form__inputsR mt-1" color="primary" />
             </div>
-            <div v-if="segmentType === 'department'" class="col-md-6 col-12 mt-2 px-2 md:px-12">
-              <div class="text-subtitle2 text-black">Departamentos</div>
+            <div v-if="segmentType === 'unit'" class="col-md-6 col-12 mt-2 px-2 md:px-12">
+              <div class="text-subtitle2 text-black">Unidades</div>
               <q-select dense borderless v-model="segmentIds" :options="deptOptions"
                 option-label="label" option-value="value" emit-value map-options multiple
                 class="form__inputsR mt-1" color="primary" />

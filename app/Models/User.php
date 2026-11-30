@@ -39,9 +39,8 @@ class User extends Authenticatable
         'status',
         'device_token',
         'rol_id',
-        'urbanismo_id',
-        'unidad',
-        'estado_registro',
+        'community_id',
+        'register_status',
         'active_time',
         'end_time',
         'parentesco',
@@ -70,7 +69,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'estado_registro' => RegistrationStatus::class,
+            'register_status' => RegistrationStatus::class,
         ];
     }
 
@@ -86,50 +85,49 @@ class User extends Authenticatable
         return $status[$this->status] ?? $this->status;
     }
 
-    public function apartaments()
+    public function apartmentUnits()
     {
-        return $this->hasMany(Departament::class)->where('type', Departament::TYPE_DEPARTAMENTO);
+        return $this->hasMany(Unit::class)->where('type', Unit::TYPE_APARTMENT);
     }
 
     public function parkingLots()
     {
-        return $this->hasMany(Departament::class)->where('type', Departament::TYPE_ESTACIONAMIENTO);
+        return $this->hasMany(Unit::class)->where('type', Unit::TYPE_PARKING);
     }
 
     public function deposits()
     {
-        return $this->hasMany(Departament::class)->where('type', Departament::TYPE_DEPOSITO);
+        return $this->hasMany(Unit::class)->where('type', Unit::TYPE_DEPOSIT);
     }
 
     public function units()
     {
-        return $this->hasMany(Departament::class);
+        return $this->hasMany(Unit::class);
     }
 
     public function unitsWithoutTest()
     {
-        return $this->hasMany(Departament::class)->where('is_for_test', 0);
+        return $this->hasMany(Unit::class)->where('is_for_test', 0);
     }
 
     public function quotas()
     {
-        return $this->hasManyThrough(Quota::class, Departament::class, 'user_id', 'departament_id');
+        return $this->hasManyThrough(Quota::class, Unit::class, 'user_id', 'unit_id');
     }
 
-    public function departments()
+    public function unitTenants()
     {
-        return $this->hasMany(PeoplesXDepartaments::class)->withPivot('created_by') // Declarar el campo extra
-            ->withTimestamps();
+        return $this->hasMany(UnitTenant::class)->withTimestamps();
     }
 
-    public function departmentsOwner()
+    public function unitTenantsOwner()
     {
-        return $this->hasMany(PeoplesXDepartaments::class)->where('type', Rol::PROPIETARIO);
+        return $this->hasMany(UnitTenant::class)->where('type', Rol::PROPIETARIO);
     }
 
-    public function departmentsInquilino()
+    public function unitTenantsInquilino()
     {
-        return $this->hasMany(PeoplesXDepartaments::class)->where('type', Rol::INQUILINO);
+        return $this->hasMany(UnitTenant::class)->where('type', Rol::INQUILINO);
     }
 
     public function notices()
@@ -147,9 +145,9 @@ class User extends Authenticatable
         return $this->belongsTo(Rol::class);
     }
 
-    public function urbanismo(): BelongsTo
+    public function community(): BelongsTo
     {
-        return $this->belongsTo(Urbanismo::class);
+        return $this->belongsTo(Community::class);
     }
 
     public function activationTokens(): HasMany
@@ -159,7 +157,7 @@ class User extends Authenticatable
 
     public function isRegistrationActive(): bool
     {
-        return $this->estado_registro === RegistrationStatus::Activo;
+        return $this->register_status === RegistrationStatus::Active;
     }
 
     public function routeNotificationForFcm()
@@ -173,9 +171,9 @@ class User extends Authenticatable
         return $this->units->pluck('number')->implode(', ');
     }
 
-    public function airbnbDepartment()
+    public function airbnbTenant()
     {
-        return $this->hasOne(PeoplesXDepartaments::class, 'user_id', 'id')->where('type', 5); // 5 corresponds to Rol::AIRBNB
+        return $this->hasOne(UnitTenant::class, 'user_id', 'id')->where('type', 5); // 5 corresponds to Rol::AIRBNB
     }
 
     public function availableComunAreas(): BelongsToMany

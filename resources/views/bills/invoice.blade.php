@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Recibo de Cuotas - {{ $departament->number }}</title>
+    <title>Recibo de Cuotas - {{ $unit->number }}</title>
     <style>
         * {
             margin: 0;
@@ -361,8 +361,8 @@
                     <div class="badge">CODIGO DEPOSITO</div>
                     <div class="badge-value">{{ $depositCode ?? '-' }}</div>
                     <div class="badge">UNIDAD INMOBILIARIA</div>
-                    <div class="badge-value" style="font-size: {{ strlen($departamentNumberDisplay ?? $departament->number) > 10 ? '14px' : '20px' }};">
-                        {{ strtoupper($departamentNumberDisplay ?? $departament->number) }}
+                    <div class="badge-value" style="font-size: {{ strlen($unitNumberDisplay ?? $unit->number) > 10 ? '14px' : '20px' }};">
+                        {{ strtoupper($unitNumberDisplay ?? $unit->number) }}
                     </div>
                 </td>
                 <td class="header-center" style="width: 48%;">
@@ -570,7 +570,7 @@
                 @if(isset($waterReadingsList) && count($waterReadingsList) > 0)
                     @foreach($waterReadingsList as $wr)
                     <tr>
-                        <td>Consumo de agua - {{ strtoupper($wr['departament_number']) }}</td>
+                        <td>Consumo de agua - {{ strtoupper($wr['unit_number']) }}</td>
                         <td class="center">M3</td>
                         <td class="right">{{ number_format($wr['previous_reading'], 2) }}</td>
                         <td class="right">{{ number_format($wr['current_reading'], 2) }}</td>
@@ -589,7 +589,7 @@
                     @endif
                 @elseif($waterReading)
                     <tr>
-                        <td>Agua y Desagüe - Dpto {{ $departament->number }}</td>
+                        <td>Agua y Desagüe - Dpto {{ $unit->number }}</td>
                         <td class="center">M3</td>
                         <td class="right">{{ number_format($waterReading->previous_reading, 2) }}</td>
                         <td class="right">{{ number_format($waterReading->current_reading, 2) }}</td>
@@ -609,7 +609,7 @@
 
             if ($waterPhotos->isEmpty() && (!empty($waterReadingPhotoSrc) || !empty($waterReadingPhotoUrl))) {
                 $waterPhotos = collect([[
-                    'departament_number' => $departament->number,
+                    'unit_number' => $unit->number,
                     'current_reading' => $waterReading->current_reading ?? null,
                     'photo_src' => $waterReadingPhotoSrc ?? $waterReadingPhotoUrl,
                     'photo_url' => $waterReadingPhotoUrl,
@@ -626,7 +626,7 @@
                         <td style="width: {{ $waterPhotos->count() === 1 ? '100%' : '50%' }}; text-align: start; vertical-align: top; padding: 2px;">
                             <div style="border: 1px solid #d6d6d6; background-color: #f9fbfd; border-radius: 4px; padding: 4px;">
                                 <div style="font-size: 8.5px; font-weight: bold; color: #226fb5; text-transform: uppercase; margin-bottom: 2px; margin-left: 2px;">
-                                    {{ $pItem['departament_number'] }}
+                                    {{ $pItem['unit_number'] }}
                                     @if(!empty($pItem['current_reading']))
                                         &bull; {{ number_format($pItem['current_reading'], 2) }} m3
                                     @endif
@@ -634,7 +634,7 @@
                                 <div style="text-align: start;">
                                     <img src="{{ $pItem['photo_src'] ?? $pItem['photo_url'] }}"
                                          style="max-width: 100%; max-height: 155px; width: auto; height: auto; border-radius: 3px;"
-                                         alt="Foto contómetro {{ $pItem['departament_number'] }}" />
+                                         alt="Foto contómetro {{ $pItem['unit_number'] }}" />
                                 </div>
                             </div>
                         </td>
@@ -684,7 +684,7 @@
                         JUNTA DE PROPIETARIOS DEL EDIFICIO PACIFIK OCEAN TOWER &bull; ANEXO DE GASTOS COMUNES
                     </td>
                     <td style="text-align: right; font-size: 9.5px; color: #444;">
-                        {{ strtoupper($monthLabel) }} {{ $year }} &bull; UI: <strong>{{ $departamentNumberDisplay ?? $departament->number }}</strong>
+                        {{ strtoupper($monthLabel) }} {{ $year }} &bull; UI: <strong>{{ $unitNumberDisplay ?? $unit->number }}</strong>
                     </td>
                 </tr>
             </table>

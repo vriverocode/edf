@@ -30,7 +30,7 @@ class PaymentsExport implements FromCollection, WithColumnWidths, WithHeadings, 
 
     public function collection(): Collection
     {
-        $query = Pay::with(['user', 'quotas.departament', 'payMethod'])
+        $query = Pay::with(['user', 'quotas.unit', 'payMethod'])
             ->where('pays.type', 1);
 
         if (! empty($this->filters['date_from'])) {
@@ -43,7 +43,7 @@ class PaymentsExport implements FromCollection, WithColumnWidths, WithHeadings, 
             $search = $this->filters['search'];
             $query->where(function ($q) use ($search) {
                 $q->whereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$search.'%'))
-                    ->orWhereHas('quotas.departament', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
+                    ->orWhereHas('quotas.unit', fn ($dq) => $dq->where('number', 'like', '%'.$search.'%'));
             });
         }
         if (isset($this->filters['status']) && intval($this->filters['status']) !== -1) {
@@ -54,7 +54,7 @@ class PaymentsExport implements FromCollection, WithColumnWidths, WithHeadings, 
         $sortDir = ($this->filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
         if ($sortBy === 'dept_number') {
-            $deptSub = DB::raw('(SELECT d.number FROM pay_quota pq INNER JOIN quotas q ON q.id = pq.quota_id INNER JOIN departaments d ON d.id = q.departament_id WHERE pq.pay_id = pays.id ORDER BY d.number DESC LIMIT 1)');
+            $deptSub = DB::raw('(SELECT d.number FROM pay_quota pq INNER JOIN quotas q ON q.id = pq.quota_id INNER JOIN units d ON d.id = q.unit_id WHERE pq.pay_id = pays.id ORDER BY d.number DESC LIMIT 1)');
             $query->orderBy($deptSub, $sortDir)->orderBy('pays.id', $sortDir);
         } elseif ($sortBy === 'month') {
             $monthSub = DB::raw('(SELECT MIN(q.month) FROM pay_quota pq INNER JOIN quotas q ON q.id = pq.quota_id WHERE pq.pay_id = pays.id)');
@@ -73,7 +73,7 @@ class PaymentsExport implements FromCollection, WithColumnWidths, WithHeadings, 
         return [
             'Fecha',
             'Usuario',
-            'Departamento',
+            'Unidad',
             'Cuota',
             'Monto',
             'Método de pago',
@@ -89,7 +89,7 @@ class PaymentsExport implements FromCollection, WithColumnWidths, WithHeadings, 
         return [
             Carbon::parse($pay->pay_date)?->format('d/m/Y'),
             $pay->user?->name ?? '—',
-            $pay->quotas->first()?->departament?->number ?? '—',
+            $pay->quotas->first()?->unit?->number ?? '—',
             $pay->quotas->first()?->month_label ?? '—',
             round((float) $pay->amount, 2),
             $pay->payMethod?->name ?? '—',
@@ -151,7 +151,7 @@ class PaymentsExport implements FromCollection, WithColumnWidths, WithHeadings, 
         return [
             'A' => 14,  // Fecha
             'B' => 28,  // Usuario
-            'C' => 16,  // Departamento
+            'C' => 16,  // Unidad
             'D' => 14,  // Cuota
             'E' => 14,  // Monto
             'F' => 20,  // Método de pago

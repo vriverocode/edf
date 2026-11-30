@@ -95,14 +95,14 @@ onMounted(() => {
               <div class="mb-3 pt-5">
                 <div class="text-2xl font-bold text-gray-900">
                   <span v-if="reading.is_common" class="text-amber-600">Área Común</span>
-                  <span v-else>Dpt: {{ reading.departament?.number ?? reading.departament_id }}</span>
+                  <span v-else>Dpt: {{ reading.unit?.number ?? reading.unit_id }}</span>
                   · {{ reading.month_label }} {{ reading.year }}
                 </div>
                 <div class="text-grey-7 mt-1">
                   Registrado: {{ moment(reading.created_at).format('DD/MM/YYYY HH:mm') }}
                 </div>
-                <div v-if="!reading.is_common && reading.departament?.owner?.name" class="text-grey-7 mt-1">
-                  Propietario: {{ reading.departament.owner.name }}
+                <div v-if="!reading.is_common && reading.unit?.owner?.name" class="text-grey-7 mt-1">
+                  Propietario: {{ reading.unit.owner.name }}
                 </div>
               </div>
             </div>

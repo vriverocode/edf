@@ -207,11 +207,11 @@ export const usePayStore = defineStore('Pay', {
           });
       })
     },
-    async getCreditBalance(departamentId) {
+    async getCreditBalance(unitId) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw '';
         ApiService.setHeader();
-        ApiService.get(`/api/departments/${departamentId}/credit-balance`)
+        ApiService.get(`/api/departments/${unitId}/credit-balance`)
           .then(({ data }) => {
             if (data.code !== 200) throw data;
             resolve(data);
@@ -221,7 +221,7 @@ export const usePayStore = defineStore('Pay', {
           });
       })
     },
-    async getCreditBalanceForDepartments(deptIds, month = null, year = null) {
+    async getCreditBalanceForUnits(deptIds, month = null, year = null) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw '';
         ApiService.setHeader();
@@ -239,11 +239,11 @@ export const usePayStore = defineStore('Pay', {
           });
       })
     },
-    async getCreditTransactions(departamentId) {
+    async getCreditTransactions(unitId) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw '';
         ApiService.setHeader();
-        ApiService.get(`/api/departments/${departamentId}/credit-transactions`)
+        ApiService.get(`/api/departments/${unitId}/credit-transactions`)
           .then(({ data }) => {
             if (data.code !== 200) throw data;
             resolve(data);

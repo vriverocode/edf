@@ -8,30 +8,33 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
-class Urbanismo extends Model
+class Community extends Model
 {
     protected $fillable = [
-        'nombre',
-        'codigo_invitacion',
-        'direccion',
-        'ciudad',
+        'name',
+        'invitation_code',
+        'type',
+        'city',
+        'state',
+        'address',
         'logo_url',
-        'moneda_principal',
-        'activo',
+        'currency_id',
+        'status',
     ];
 
     protected function casts(): array
     {
         return [
-            'activo' => 'boolean',
+            'type' => 'integer',
+            'status' => 'integer',
         ];
     }
 
     protected static function booted(): void
     {
-        static::creating(function (Urbanismo $urbanismo) {
-            if (blank($urbanismo->codigo_invitacion)) {
-                $urbanismo->codigo_invitacion = self::generateInvitationCode();
+        static::creating(function (Community $community) {
+            if (blank($community->invitation_code)) {
+                $community->invitation_code = self::generateInvitationCode();
             }
         });
     }
@@ -41,10 +44,15 @@ class Urbanismo extends Model
         return $this->hasMany(User::class);
     }
 
+    public function isActive(): bool
+    {
+        return (int) $this->status === 1;
+    }
+
     public static function findByInvitationCode(string $code): ?self
     {
         return static::query()
-            ->where('codigo_invitacion', Str::upper(trim($code)))
+            ->where('invitation_code', Str::upper(trim($code)))
             ->first();
     }
 
@@ -52,7 +60,7 @@ class Urbanismo extends Model
     {
         do {
             $code = Str::upper(Str::random(8));
-        } while (static::query()->where('codigo_invitacion', $code)->exists());
+        } while (static::query()->where('invitation_code', $code)->exists());
 
         return $code;
     }

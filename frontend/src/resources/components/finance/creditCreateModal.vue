@@ -39,7 +39,7 @@ const remainingAvailable = computed(() => {
 })
 
 const paymentOptionLabel = (pay) => {
-  return `${pay.user_name} - DPT ${pay.departament_numbers}`
+  return `${pay.user_name} - DPT ${pay.unit_numbers}`
 }
 
 const paymentOptionSub = (pay) => {
@@ -188,7 +188,7 @@ watch(show, (val) => {
           <template v-slot:option="scope">
             <q-item v-bind="scope.itemProps">
               <q-item-section>
-                <q-item-label class="text-bold">{{ scope.opt.user_name }} - DPT {{ scope.opt.departament_numbers }}</q-item-label>
+                <q-item-label class="text-bold">{{ scope.opt.user_name }} - DPT {{ scope.opt.unit_numbers }}</q-item-label>
                 <q-item-label caption>
                   S/. {{ Number(scope.opt.amount).toFixed(2) }} | Ref: {{ scope.opt.reference }} | {{ scope.opt.status === 3 ? 'Completado' : 'Pendiente' }}
                 </q-item-label>

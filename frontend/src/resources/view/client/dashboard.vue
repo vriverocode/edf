@@ -7,7 +7,7 @@ import iconsApp from '@/assets/icons/index';
 
 import anuncios from '@/assets/img/menu/anuncios.svg'
 import atencion from '@/assets/img/menu/atencion.svg'
-import mi_departamento from '@/assets/img/menu/mi_departamento.svg'
+import mi_unidad from '@/assets/img/menu/mi_unidad.svg'
 import mis_reservas from '@/assets/img/menu/mis_reservas.svg'
 import defaulticon from '@/assets/img/menu/default-dash.svg'
 import pagos from '@/assets/img/menu/pagos.svg'
@@ -32,10 +32,14 @@ const hasQuotasPending = computed(() => {
   return quotas;
 })
 
+const isPendingCommunity = computed(
+  () => user.value?.community_id == null && user.value?.register_status === 'pending'
+)
+
 const menu = computed(() => [
   {
     title: 'Mi Unidad',
-    icon: mi_departamento,
+    icon: mi_unidad,
     link: '/client/department/options',
     badgePay: hasQuotasPending.value > 0,
     roles: [2,7]
@@ -101,8 +105,8 @@ const menu = computed(() => [
     roles: [6]
   },
   {
-    title: 'Departamentos',
-    icon: mi_departamento,
+    title: 'Unidades',
+    icon: mi_unidad,
     link: '/security/departments/list',
     roles: [6]
   },
@@ -152,7 +156,28 @@ const goTo = (url) => {
 
 <template>
   <div class="h-full w-full px-2 ">
-    <div class="row md:pt-10 pt-2  md:px-20 pb-12" style="overflow-y: auto; max-height: 100%;">
+    <div v-if="isPendingCommunity" class="md:px-20 px-4 pt-6">
+      <div class="rounded-2xl bg-brand-cream p-6 text-center shadow-sm">
+        <q-icon name="eva-home-outline" class="text-4xl text-brand-green" />
+        <div class="mt-3 text-lg font-extrabold text-brand-ink">
+          Aún no perteneces a una comunidad
+        </div>
+        <p class="mt-1 text-sm leading-relaxed text-brand-muted">
+          Ingresa el código de invitación de tu comunidad para ver tu unidad,
+          cuotas y reservas.
+        </p>
+        <q-btn
+          unelevated
+          no-caps
+          color="primary"
+          class="mt-5 rounded-[0.9rem]"
+          label="Unirme a mi comunidad"
+          @click="router.push('/register/comunidad')"
+        />
+      </div>
+    </div>
+
+    <div v-else class="row md:pt-10 pt-2  md:px-20 pb-12" style="overflow-y: auto; max-height: 100%;">
       <div class="col-md-3 col-6 px-7 my-3" v-for="(item, key) in menuByRol" :key="key">
         <div class="px-3">
           <div class="boxItem " @click="goTo(item.link)">

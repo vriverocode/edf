@@ -6,11 +6,11 @@ namespace App\Enums;
 
 enum RegistrationStatus: string
 {
-    case Pendiente = 'pendiente';
+    case Pending = 'pending';
 
-    case Activo = 'activo';
+    case Active = 'active';
 
-    case Cuarentena = 'cuarentena';
+    case Quarantine = 'quarantine';
 
-    case Suspendido = 'suspendido';
+    case Suspended = 'suspended';
 }

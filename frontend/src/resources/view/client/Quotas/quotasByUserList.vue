@@ -51,15 +51,15 @@ const fetchCreditBalances = async () => {
   quotas.value.forEach(q => {
     if (q.details) {
       q.details.forEach(d => {
-        if (d.departament?.id) deptIds.add(d.departament.id);
+        if (d.unit?.id) deptIds.add(d.unit.id);
       });
-    } else if (q.departament?.id) {
-      deptIds.add(q.departament.id);
+    } else if (q.unit?.id) {
+      deptIds.add(q.unit.id);
     }
   });
   if (deptIds.size === 0) return;
   try {
-    const res = await payStore.getCreditBalanceForDepartments([...deptIds]);
+    const res = await payStore.getCreditBalanceForUnits([...deptIds]);
     if (res?.code === 200 && res.data?.detail) {
       creditItems.value = res.data.items || [];
     }
@@ -76,7 +76,7 @@ const creditForDeptPeriod = (deptId, month, year) => {
   // El backend ya devuelve los saldos; aqui solo se atribuyen al mes de la
   // cuota. Los legacy con mes 0 (Flexible) ya no aplican a ninguna cuota.
   return creditItems.value.reduce((sum, item) => {
-    if (item.departament_id !== deptId) return sum;
+    if (item.unit_id !== deptId) return sum;
     if (item.balance <= 0) return sum;
     const m = Number(item.applicable_month || 0);
     if (m === 0) return sum;
@@ -92,9 +92,9 @@ const getCreditForQuota = (quota) => {
   const month = Number(quota.month);
   const year = quotaYear(quota);
 
-  const deptId = quota.departament?.id;
+  const deptId = quota.unit?.id;
   const detailIds = quota.details
-    ? quota.details.map(d => d.departament?.id).filter(Boolean)
+    ? quota.details.map(d => d.unit?.id).filter(Boolean)
     : (deptId ? [deptId] : []);
 
   return detailIds.reduce((sum, id) => sum + creditForDeptPeriod(id, month, year), 0);
@@ -349,7 +349,7 @@ const multiCreditAllocations = computed(() => {
       : [group]
     const byDept = {}
     details.forEach(d => {
-      const deptId = d.departament?.id ?? group.departament?.id
+      const deptId = d.unit?.id ?? group.unit?.id
       if (!deptId) return
       byDept[deptId] = (byDept[deptId] || 0) + (Number(d.amount) || 0)
     })
@@ -413,7 +413,7 @@ const getTitleQuota = (quota) => {
 const hasTenantPays = (quota) => {  
   if (!quota.details || !quota.details.length) return false
   
-  return quota.details.some(d => d.departament?.tenant_pays_quota == true)
+  return quota.details.some(d => d.unit?.tenant_pays_quota == true)
 }
 
 const getStatusInfo = (status) => {

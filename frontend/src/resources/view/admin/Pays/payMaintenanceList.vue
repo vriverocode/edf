@@ -110,7 +110,7 @@ const getPayQuotasInfo = (pay) => {
   
   const periods = [...new Set(pay.quotas.map(q => `${q.month_label} ${q.year || ''}`.trim()))].join(', ')
   const units = [...new Set(pay.quotas.map(q => {
-    const dept = q.departament
+    const dept = q.unit
     if (!dept) return ''
     return `${dept.number}`.trim()
   }))].filter(u => u).join(', ')
@@ -147,7 +147,7 @@ onMounted(() => {
             @update:model-value="applyFilters">
           </q-select>
         </div>
-        <q-input class="mt-2" dense outlined v-model="filters.search" placeholder="Buscar por nombre o departamento..."
+        <q-input class="mt-2" dense outlined v-model="filters.search" placeholder="Buscar por nombre o unidad..."
           @keyup.enter="applyFilters" clearable @clear="applyFilters" color="teal">
           <template v-slot:prepend>
             <q-icon name="eva-search-outline" />

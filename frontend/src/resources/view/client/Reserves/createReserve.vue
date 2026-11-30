@@ -43,15 +43,15 @@ const emitter = inject('emitter')
 const comunAreas = ref([])
 const blockedAreaIds = ref([])
 const maintenanceDates = ref([])
-const userApartments = computed(() => {
+const userUnits = computed(() => {
   if (authStore.user.role_id == 3) {
-    return (authStore.user.departments_inquilino || [])
-      .filter(p => p.departament?.type == 1)
+    return (authStore.user.unit_tenants_inquilino || [])
+      .filter(p => p.unit?.type == 1)
       .map(p => ({
-        id: p.departament_id,
-        number: p.departament?.number ?? `Dpto ${p.departament_id}`,
-        due_quotas: p.departament?.due_quotas ?? [],
-        pending_amount_quota: p.departament?.pending_amount_quota ?? 0,
+        id: p.unit_id,
+        number: p.unit?.number ?? `Dpto ${p.unit_id}`,
+        due_quotas: p.unit?.due_quotas ?? [],
+        pending_amount_quota: p.unit?.pending_amount_quota ?? 0,
       }))
   }
   if (!authStore.user?.units) return []
@@ -76,7 +76,7 @@ const formData = ref({
   terms_accept: false,
   multa_accept: false,
   pay_later: false,
-  departament_id: null,
+  unit_id: null,
 })
 const toPayId = ref(null)
 const tapActive = ref(
@@ -226,12 +226,12 @@ const getComunsArea = () => {
     })
 }
 const fetchBlockedAreas = () => {
-  const departamentId = formData.value.departament_id || userApartments.value[0]?.id
-  if (!departamentId) {
+  const unitId = formData.value.unit_id || userUnits.value[0]?.id
+  if (!unitId) {
     blockedAreaIds.value = []
     return
   }
-  reserveStore.getBookingsByDepartment(departamentId)
+  reserveStore.getBookingsByUnit(unitId)
     .then((response) => {
       if (response.code !== 200) throw response
       const today = moment().format('YYYY-MM-DD')
@@ -251,8 +251,8 @@ const getPayMethod = () => {
 }
 const validateStepForm = () => {
   if (step.value == 1) {
-    if (userApartments.value.length > 1 && !formData.value.departament_id) {
-      showNotify('negative', 'Debes seleccionar el departamento')
+    if (userUnits.value.length > 1 && !formData.value.unit_id) {
+      showNotify('negative', 'Debes seleccionar la unidad')
       return false
     }
     !formData.value.typeOfReserve || formData.value.typeOfReserve == 0 ? showNotify('negative', 'Debes seleccionar el tipo de reserva') : ''
@@ -650,8 +650,8 @@ const calculateDiffHour = computed(() => {
 onMounted(() => {
   getComunsArea()
   getPayMethod()
-  if (userApartments.value.length === 1) {
-    formData.value.departament_id = userApartments.value[0].id
+  if (userUnits.value.length === 1) {
+    formData.value.unit_id = userUnits.value[0].id
   }
   fetchBlockedAreas()
 })
@@ -1251,10 +1251,10 @@ watch(step,
                   </q-chip>
                 </div>
                 <div class="text-center pt-4 font-bold text-2xl text-primary">Opciones de reserva</div>
-                <div v-if="userApartments.length > 1" class="mt-4 px-1">
-                  <div style="font-weight: 500; font-size: 0.95rem; margin-bottom: 8px;">Selecciona tu departamento:
+                <div v-if="userUnits.length > 1" class="mt-4 px-1">
+                  <div style="font-weight: 500; font-size: 0.95rem; margin-bottom: 8px;">Selecciona tu unidad:
                   </div>
-                  <q-select v-model="formData.departament_id" :options="userApartments" option-value="id"
+                  <q-select v-model="formData.unit_id" :options="userUnits" option-value="id"
                     option-label="number" emit-value map-options borderless dense class="form__inputsCR bg-white" color="primary"
                     behavior="menu" @update:model-value="fetchBlockedAreas">
                     <template v-slot:option="scope">
@@ -1272,16 +1272,16 @@ watch(step,
                     <template v-slot:selected>
                       <div class="w-full flex justify-between items-center">
                         <div class="text-subtitle1" style="font-weight: 500">
-                          {{  userApartments.find(apartment => apartment.id === formData?.departament_id)?.number ?? 'Selecciona tu departamento'}}
+                          {{  userUnits.find(unit => unit.id === formData?.unit_id)?.number ?? 'Selecciona tu unidad'}}
                         </div>
                         <div>
                           <q-chip size="sm" :color="
-                            (userApartments.find(apartment => apartment.id === formData?.departament_id)?.due_quotas?.length > 0 
-                            || userApartments.find(apartment => apartment.id === formData?.departament_id)?.pending_amount_quota > 0) 
+                            (userUnits.find(unit => unit.id === formData?.unit_id)?.due_quotas?.length > 0 
+                            || userUnits.find(unit => unit.id === formData?.unit_id)?.pending_amount_quota > 0) 
                             ? 'negative' : 
                             'positive'" text-color="white" :label="
-                            (userApartments.find(apartment => apartment.id === formData?.departament_id)?.due_quotas?.length > 0 
-                            || userApartments.find(apartment => apartment.id === formData?.departament_id)?.pending_amount_quota > 0) 
+                            (userUnits.find(unit => unit.id === formData?.unit_id)?.due_quotas?.length > 0 
+                            || userUnits.find(unit => unit.id === formData?.unit_id)?.pending_amount_quota > 0) 
                             ? 'Moroso' : 'Al día'" />
                         </div>  
                       </div>

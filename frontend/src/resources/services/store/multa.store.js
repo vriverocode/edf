@@ -10,7 +10,7 @@ export const useMultaStore = defineStore('Multas', {
         const params = new URLSearchParams()
         if (filters?.page) params.set('page', String(filters.page))
         if (filters?.per_page) params.set('per_page', String(filters.per_page))
-        if (filters?.departament_id) params.set('departament_id', String(filters.departament_id))
+        if (filters?.unit_id) params.set('unit_id', String(filters.unit_id))
         if (filters?.rule_id) params.set('rule_id', String(filters.rule_id))
         if (filters?.status !== undefined && filters?.status !== null && filters?.status !== '') {
           params.set('status', String(filters.status))

@@ -20,13 +20,13 @@ const isAdmin = computed(() => {
 const myDeptIds = computed(() => {
   const ids = new Set()
   ;(authStore.user?.units || []).forEach((u) => u?.id && ids.add(u.id))
-  ;(authStore.user?.departments_inquilino || []).forEach(
-    (p) => p?.departament_id && ids.add(p.departament_id)
+  ;(authStore.user?.unit_tenants_inquilino || []).forEach(
+    (p) => p?.unit_id && ids.add(p.unit_id)
   )
   return ids
 })
 
-const canOpenQuota = (dept) => isAdmin.value || myDeptIds.value.has(dept?.departament_id)
+const canOpenQuota = (dept) => isAdmin.value || myDeptIds.value.has(dept?.unit_id)
 
 const now = new Date()
 const year = ref(now.getFullYear())
@@ -67,20 +67,20 @@ const months = [
   { num: 12, label: 'Dic', full: 'Diciembre' },
 ]
 
-const allDepartments = computed(() => report.value?.departments || [])
+const allUnits = computed(() => report.value?.units || [])
 const totals = computed(() => report.value?.totals || {})
 
 // Opciones para el select de filtro
 const deptOptions = computed(() => [
   { label: 'Todos', value: null },
-  ...allDepartments.value.map((d) => ({ label: d.number.toUpperCase(), value: d.departament_id })),
+  ...allUnits.value.map((d) => ({ label: d.number.toUpperCase(), value: d.unit_id })),
 ])
 
-// Departamentos filtrados por unidad y/o status
-const departments = computed(() => {
-  let list = allDepartments.value
+// Unidades filtrados por unidad y/o status
+const units = computed(() => {
+  let list = allUnits.value
   if (deptFilter.value) {
-    list = list.filter((d) => d.departament_id === deptFilter.value)
+    list = list.filter((d) => d.unit_id === deptFilter.value)
   }
   if (statusFilter.value !== null) {
     list = list.filter((d) =>
@@ -109,7 +109,7 @@ const cellTitle = (monthData) => {
   )}`
 }
 
-// Totales globales del footer calculados sobre los departamentos filtrados
+// Totales globales del footer calculados sobre las unidades filtradas
 const filteredTotals = computed(() => {
   const result = {}
   months.forEach(({ num }) => {
@@ -117,7 +117,7 @@ const filteredTotals = computed(() => {
       paid = 0,
       pending = 0,
       overdue = 0
-    departments.value.forEach((dept) => {
+    units.value.forEach((dept) => {
       const m = dept.months[num]
       if (!m) return
       amount += Number(m.amount) || 0
@@ -215,7 +215,7 @@ onMounted(async () => {
         />
       </div>
 
-      <!-- Filtro por departamento -->
+      <!-- Filtro por unidad -->
       <div class="col-6 col-md-2">
         <q-select
           v-model="deptFilter"
@@ -329,7 +329,7 @@ onMounted(async () => {
           unelevated
           label="Exportar"
           icon="eva-download-outline"
-          :disable="departments.length === 0"
+          :disable="units.length === 0"
           @click="exportToXls"
           size="sm"
         />
@@ -340,7 +340,7 @@ onMounted(async () => {
       <q-spinner-dots color="primary" size="3rem" />
     </div>
 
-    <div v-else-if="allDepartments.length === 0" class="text-center text-grey-6 q-py-xl">
+    <div v-else-if="allUnits.length === 0" class="text-center text-grey-6 q-py-xl">
       <q-icon name="eva-info-outline" size="4rem" color="grey" />
       <div class="text-h6 q-mt-sm">
         No hay datos para {{ year
@@ -386,7 +386,7 @@ onMounted(async () => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="dept in departments" :key="dept.departament_id">
+          <tr v-for="dept in units" :key="dept.unit_id">
             <td class="col-fixed col-dept">{{ dept.number }}</td>
             <td class="col-fixed col-type">{{ dept.type_label || '—' }}</td>
             <td class="col-fixed col-responsible text-ellipsis">{{ dept.responsible }}</td>

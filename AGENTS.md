@@ -64,12 +64,12 @@ cd frontend && npm run build   # outputs to frontend/dist/
 
 | Model | Key relationships / notes |
 |---|---|
-| `User` | hasMany: Booking, Pay, Familiar, Guest, Apartament, Notice, Multa. Uses SoftDeletes, HasApiTokens, Notifiable. Appends: `moroso` |
-| `Apartament` / `Departament` | belongsTo User (owner). hasMany: Quota, PeoplesXDepartment, WaterReading, DepartmentCharge. Appends: `active_tenant`, `owner` |
-| `Booking` | belongsTo: User, Departament, ComunArea. hasOne Pay. hasMany BookingInvitee |
+| `User` | hasMany: Booking, Pay, Familiar, Guest, Unit, Notice, Multa. Uses SoftDeletes, HasApiTokens, Notifiable. Appends: `moroso` |
+| `Unit` | belongsTo User (owner). hasMany: Quota, UnitTenant, WaterReading, UnitCharge. Appends: `active_tenant`, `owner` |
+| `Booking` | belongsTo: User, Unit, ComunArea. hasOne Pay. hasMany BookingInvitee |
 | `BookingInvitee` | belongsTo Booking |
 | `ComunArea` | Schedule/rules/type fields. Appends: `type_label`, `status_label` |
-| `Quota` | belongsTo: Departament, PeoplesXDepartment. belongsToMany Pay (pivot `pay_quota`). hasOne WaterReading. Static: `resolveCreditPeriods`. Scope: `filter` |
+| `Quota` | belongsTo: Unit, UnitTenant. belongsToMany Pay (pivot `pay_quota`). hasOne WaterReading. Static: `resolveCreditPeriods`. Scope: `filter` |
 | `Pay` | belongsTo: User, Booking, PayMethod. belongsToMany Quota. hasOne Transaction (`financialTransaction`). Casts: `consolidated_ids` (array) |
 | `PayMethod` | Has `commission_percentage` |
 | `Notice` | belongsTo User. Constants: `GROUPS`, `CATEGORIES`, `STATUS_LABELS`, `STATUS_COLORS` |
@@ -77,8 +77,8 @@ cd frontend && npm run build   # outputs to frontend/dist/
 | `MonthlyBills` | hasMany Expense |
 | `Provider` | belongsTo ServiceCategory. hasMany Expense |
 | `ServiceCategory` | hasMany Provider |
-| `WaterReading` | belongsTo Departament. Accessor: `consumption` |
-| `Multa` | belongsTo: MultaCategory, User, Apartament |
+| `WaterReading` | belongsTo Unit. Accessor: `consumption` |
+| `Multa` | belongsTo: MultaCategory, User, Unit |
 | `MultaCategory` | hasMany Multa |
 | `FinancialAccount` | hasMany Transaction |
 | `Transaction` | belongsTo: Pay, FinancialAccount, TransactionCategory |
@@ -87,13 +87,14 @@ cd frontend && npm run build   # outputs to frontend/dist/
 | `Refund` | belongsTo: Pay, Booking, User |
 | `AnnualBudget` | hasMany BudgetLine |
 | `BudgetLine` | belongsTo AnnualBudget |
-| `DepartmentCharge` | belongsTo: Departament, Expense |
-| `PeoplesXDepartment` | Pivot-like for tenant assignments. belongsTo: User, Departament |
+| `UnitCharge` | belongsTo: Unit, Expense |
+| `UnitTenant` | Pivot-like for tenant assignments. belongsTo: User, Unit |
 | `Familiar` | belongsTo User |
-| `Guest` | belongsTo: User, Apartament |
+| `Guest` | belongsTo: User, Unit |
 | `Visit` | Visitor tracking |
 | `SecurityCode` | Security verification |
 | `Rol` | Constants: ADMIN=1, SUPER_ADMIN=5, PROPIETARIO=2, TRABAJADOR=3 |
+| `Community` | Tabla `communities` (`name`, `invitation_code`, `status`=1 activa). hasMany User. Onboarding: `User.community_id` + `User.register_status` (`RegistrationStatus`: pending/active/quarantine/suspended) |
 
 ### Services (`app/Services/`)
 - `MonthlyQuotaService.php` — generación de cuotas mensuales (calcula gastos/m², agua, cargos especiales, filtro por año)
@@ -145,7 +146,7 @@ Schedule::command('app:active-ordesactive-air-bnb-users')->everyMinute();
 ### API Route Groups (`routes/api.php`)
 - `/api/user` — auth, profile, dashboard
 - `/api/users` — admin user management
-- `/api/departaments` — department CRUD
+- `/api/apartments` — unit CRUD
 - `/api/quotas` — quota management
 - `/api/pays` — payment CRUD + approval + Culqi online payments
 - `/api/bookings` — reservation management
@@ -216,7 +217,7 @@ Schedule::command('app:active-ordesactive-air-bnb-users')->everyMinute();
 
 
 ### Database Schema (49 migrations)
-Key tables: `users`, `apartaments`, `comun_areas`, `bookings`, `booking_invitees`, `pays`, `pay_quota` (pivot), `quotas`, `notices`, `familiars`, `guests`, `visits`, `peoples_x_departments`, `multas`, `multa_categories`, `expenses`, `monthly_bills`, `providers`, `service_categories`, `water_readings`, `financial_accounts`, `transactions`, `transaction_categories`, `refunds`, `credit_transactions`, `annual_budgets`, `budget_lines`, `department_charges`, `security_codes`, `pay_methods`
+Key tables: `users`, `units`, `comun_areas`, `bookings`, `booking_invitees`, `pays`, `pay_quota` (pivot), `quotas`, `notices`, `familiars`, `guests`, `visits`, `unit_tenants`, `multas`, `multa_categories`, `expenses`, `monthly_bills`, `providers`, `service_categories`, `water_readings`, `financial_accounts`, `transactions`, `transaction_categories`, `refunds`, `credit_transactions`, `annual_budgets`, `budget_lines`, `unit_charges`, `security_codes`, `pay_methods`
 =========
 ### Key env vars
 - **Root `.env`**: `DB_HOST`, `DB_DATABASE=edf_app`, `PUSHER_*`, `FIREBASE_CREDENTIALS`
@@ -254,5 +255,5 @@ Key tables: `users`, `apartaments`, `comun_areas`, `bookings`, `booking_invitees
 - Tabla `quotas` tiene columna `year` (migración `2026_09_09`) — el `MonthlyQuotaService` la usa para filtrar por año
 - `referencias/` folder contains `.md` files documenting each day's changes and Excel source files
 - Tailwind v4 is installed in `package.json` but `tailwind.config.js` uses v3-style `module.exports` format
-- `Apartament` and `Departament` models coexist — both reference the `apartaments` table
+- `Unit` (antes `Departament`) es el modelo único para viviendas, estacionamientos, depósitos y lavandería (`units.type`). Las rutas públicas siguen siendo `/api/apartments` por compatibilidad con la app
 - Frontend PDF generation uses `jspdf` + `jspdf-autotable` + `html2canvas` (client-side), while backend uses `barryvdh/laravel-dompdf` (server-side)

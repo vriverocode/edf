@@ -9,8 +9,6 @@ use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\ComunAreaController;
 use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\CreditController;
-use App\Http\Controllers\Api\DepartamentController;
-use App\Http\Controllers\Api\DepartmentChargeController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialAccountController;
@@ -31,6 +29,8 @@ use App\Http\Controllers\Api\ResetPasswordController;
 use App\Http\Controllers\Api\RuleController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\TransactionCategoryController;
+use App\Http\Controllers\Api\UnitChargeController;
+use App\Http\Controllers\Api\UnitController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VisitController;
 use App\Http\Controllers\Api\WaterReadingController;
@@ -48,7 +48,6 @@ Route::middleware('throttle:public')->group(function () {
 });
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:sensitive');
-Route::post('/register/community', [AuthController::class, 'joinCommunity'])->middleware('throttle:sensitive');
 Route::get('/onboarding/validate', [OnboardingController::class, 'validateActivation'])->middleware('throttle:sensitive');
 Route::post('/onboarding/complete', [OnboardingController::class, 'complete'])->middleware('throttle:sensitive');
 
@@ -60,25 +59,27 @@ Route::post('/pruebaCorreo', [PayController::class, 'claimsByPay']);
 Route::post('/prueba/notify', [UserController::class, 'pruebaRealtimeNotification']);
 
 // ─── AUTHENTICATED ROUTES ────────────────────────────────────
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'community'])->group(function () {
 
     // ── Auth / User profile ──────────────────────────────────
     Route::get('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/register/community/validate', [AuthController::class, 'validateCommunityCode'])->middleware('throttle:sensitive');
+    Route::post('/register/community', [AuthController::class, 'joinCommunity'])->middleware('throttle:sensitive');
 
-    // ── Onboarding / Urbanismos ──────────────────────────────
-    Route::get('/urbanismos/{urbanismo}/residents/import/template', [OnboardingController::class, 'importTemplate'])
+    // ── Onboarding / Communities ─────────────────────────────
+    Route::get('/communities/{community}/residents/import/template', [OnboardingController::class, 'importTemplate'])
         ->middleware('role:admin,super-admin', 'throttle:write');
-    Route::post('/urbanismos/{urbanismo}/residents/import', [OnboardingController::class, 'import'])
+    Route::post('/communities/{community}/residents/import', [OnboardingController::class, 'import'])
         ->middleware('role:admin,super-admin', 'throttle:write');
-    Route::post('/urbanismos/{urbanismo}/users/{user}/approve', [OnboardingController::class, 'approve'])
+    Route::post('/communities/{community}/users/{user}/approve', [OnboardingController::class, 'approve'])
         ->middleware('role:admin,super-admin', 'throttle:write');
 
     Route::get('/config/balance-url', [ConfigController::class, 'getBalanceUrl']);
     Route::get('/user', function (Request $request) {
-        $user = $request->user()->load(['rol', 'airbnbDepartment.departament', 'bankAccounts', 'availableComunAreas', 'units' => function ($query) {
+        $user = $request->user()->load(['rol', 'airbnbTenant.unit', 'bankAccounts', 'availableComunAreas', 'units' => function ($query) {
             $query->withCount('pendingQuotas')->withSum('pendingQuotas', 'amount');
-        }, 'departmentsInquilino' => function ($query) {
-            $query->with(['departament' => function ($q) {
+        }, 'unitTenantsInquilino' => function ($query) {
+            $query->with(['unit' => function ($q) {
                 $q->withCount('pendingQuotas')->withSum('pendingQuotas', 'amount');
             }]);
         }]);
@@ -87,12 +88,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
         $user->total_peding_quotas = $user->units->sum('pending_quotas_sum_amount');
 
-        $tenantDepartments = $user->departmentsInquilino
-            ->filter(fn ($p) => $p->departament?->tenant_pays_quota ?? false);
-        $user->tenant_pending_amount = (float) $tenantDepartments
-            ->sum('departament.pending_quotas_sum_amount');
-        $user->tenant_pending_count = (int) $tenantDepartments
-            ->sum('departament.pending_quotas_count');
+        $tenantUnits = $user->unitTenantsInquilino
+            ->filter(fn ($p) => $p->unit?->tenant_pays_quota ?? false);
+        $user->tenant_pending_amount = (float) $tenantUnits
+            ->sum('unit.pending_quotas_sum_amount');
+        $user->tenant_pending_count = (int) $tenantUnits
+            ->sum('unit.pending_quotas_count');
 
         // Monto final con descuento (saldo a favor aplicable): los usuarios que
         // solo transfieren el monto del header sin entrar al pago deben ver aqui
@@ -100,7 +101,7 @@ Route::middleware('auth:sanctum')->group(function () {
         $creditService = app(CreditService::class);
 
         // Solo descuenta el saldo aplicable a las cuotas pendientes del
-        // usuario (mismo mes/año de la cuota, con tope por departamento).
+        // usuario (mismo mes/año de la cuota, con tope por unidad).
         $ownerCredit = round($creditService
             ->getBalanceForPendingQuotas($user->units->pluck('id')->all()), 2);
         $user->total_peding_quotas_credit = $ownerCredit;
@@ -110,7 +111,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         $tenantCredit = round($creditService
             ->getBalanceForPendingQuotas(
-                $tenantDepartments->pluck('departament_id')->filter()->all()
+                $tenantUnits->pluck('unit_id')->filter()->all()
             ), 2);
         $user->tenant_pending_amount_credit = $tenantCredit;
         $user->tenant_pending_amount_final = round(
@@ -133,7 +134,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/', [UserController::class, 'getOwners']);
         Route::get('/byId/{id}', [UserController::class, 'getUserById']);
         Route::get('/get-resident', [UserController::class, 'getResident']);
-        Route::get('/without-apartment', [UserController::class, 'getOwnersWithoutApartment']);
+        Route::get('/without-apartment', [UserController::class, 'getOwnersWithoutUnit']);
         Route::get('/with-publish', [UserController::class, 'getAllUserWithPublish']);
         Route::get('/admin/get_pendings', [UserController::class, 'getCountPendingsForAdmin'])->middleware('role:admin,super-admin');
         Route::get('/resident/{id}/bookings', [UserController::class, 'getResidentBookings']);
@@ -148,26 +149,26 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/resident/u/{id}', [UserController::class, 'updateResident'])->middleware('throttle:write');
         Route::put('/{id}', [UserController::class, 'update'])->middleware('role:admin,super-admin', 'throttle:write');
         Route::post('/resetUser/{id}', [UserController::class, 'resetUser'])->middleware('role:admin,super-admin', 'throttle:write');
-        Route::post('/assing_apartmet', [DepartamentController::class, 'assingApartment'])->middleware('role:admin,super-admin', 'throttle:write');
-        Route::post('/assign-property', [DepartamentController::class, 'assingApartment'])->middleware('role:admin,super-admin', 'throttle:write');
+        Route::post('/assing_apartmet', [UnitController::class, 'assignUnit'])->middleware('role:admin,super-admin', 'throttle:write');
+        Route::post('/assign-property', [UnitController::class, 'assignUnit'])->middleware('role:admin,super-admin', 'throttle:write');
     });
 
-    // ── Apartments ───────────────────────────────────────────
-    Route::prefix('apartments')->name('apartment.')->group(function () {
+    // ── Units ───────────────────────────────────────────
+    Route::prefix('apartments')->name('unit.')->group(function () {
         // Disponible también para trabajador (selector de dptos al registrar visita)
-        Route::get('/byUser', [DepartamentController::class, 'getApartmentsByUser']);
+        Route::get('/byUser', [UnitController::class, 'getUnitsByUser']);
 
         Route::middleware('role_not:trabajador')->group(function () {
             // Read
-            Route::get('/', [DepartamentController::class, 'paginationApartment']);
-            Route::get('/byId/{id}', [DepartamentController::class, 'getApartmentById']);
-            Route::get('/byFind', [DepartamentController::class, 'apartmentsByfind']);
-            Route::get('/byOwner/{id}', [DepartamentController::class, 'getDepartmentsByOwnerId'])->middleware('role:admin,super-admin');
+            Route::get('/', [UnitController::class, 'paginationUnit']);
+            Route::get('/byId/{id}', [UnitController::class, 'getUnitById']);
+            Route::get('/byFind', [UnitController::class, 'unitsByFind']);
+            Route::get('/byOwner/{id}', [UnitController::class, 'getUnitsByOwnerId'])->middleware('role:admin,super-admin');
             // Write - admin only
-            Route::post('/', [DepartamentController::class, 'storeApartment'])->middleware('role:admin,super-admin', 'throttle:write');
-            Route::post('/u/{id}', [DepartamentController::class, 'updateApartment'])->middleware('role:admin,super-admin', 'throttle:write');
+            Route::post('/', [UnitController::class, 'storeUnit'])->middleware('role:admin,super-admin', 'throttle:write');
+            Route::post('/u/{id}', [UnitController::class, 'updateUnit'])->middleware('role:admin,super-admin', 'throttle:write');
             // Propietario puede alternar quién paga la cuota de su propia unidad
-            Route::post('/toggle-tenant-quota/{id}', [DepartamentController::class, 'toggleTenantPaysQuota'])->middleware('role:propietario,parcial,admin,super-admin', 'throttle:write');
+            Route::post('/toggle-tenant-quota/{id}', [UnitController::class, 'toggleTenantPaysQuota'])->middleware('role:propietario,parcial,admin,super-admin', 'throttle:write');
         });
     });
 
@@ -217,7 +218,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/availableBooking/{id}', [BookingController::class, 'getAvaibleBookingByDay']);
         Route::get('/byId/{id}', [BookingController::class, 'getBookingById']);
         Route::get('/byArea/{id}', [BookingController::class, 'getBookingByAreaId']);
-        Route::get('/byDepartment/{id}', [BookingController::class, 'getBookingsByDepartment']);
+        Route::get('/byDepartment/{unitId}', [BookingController::class, 'getBookingsByUnit']);
         Route::get('/extension-slots/{id}', [BookingController::class, 'getExtensionSlots']);
         // Write - ownership checked in controller
         Route::post('/', [BookingController::class, 'storeBooking'])->middleware('throttle:sensitive');
@@ -347,8 +348,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/bookings', [BookingController::class, 'getBookingsForSecurity']);
             Route::post('/bookings/cancel-maintenance/{id}', [BookingController::class, 'cancelBookingForMaintenance']);
             Route::post('/bookings/complete/{id}', [BookingController::class, 'completeBooking']);
-            Route::get('/departments/inhabited', [DepartamentController::class, 'getInhabitedDepartments']);
-            Route::get('/departments/{id}/residents', [DepartamentController::class, 'getDepartmentResidents']);
+            Route::get('/departments/inhabited', [UnitController::class, 'getInhabitedUnits']);
+            Route::get('/departments/{id}/residents', [UnitController::class, 'getUnitResidents']);
         });
     });
 
@@ -431,15 +432,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/{id}', [AnnualBudgetController::class, 'destroy'])->middleware('role:admin,super-admin', 'throttle:write');
     });
 
-    // ── Department Charges ──────────────────────────────────
-    Route::prefix('department-charges')->name('departmentCharges.')->middleware('role:admin,super-admin')->group(function () {
-        Route::get('/', [DepartmentChargeController::class, 'index']);
-        Route::get('/available-expenses', [DepartmentChargeController::class, 'availableExpenses']);
-        Route::get('/{id}', [DepartmentChargeController::class, 'show']);
-        Route::get('/{id}/history', [DepartmentChargeController::class, 'history']);
-        Route::post('/', [DepartmentChargeController::class, 'store'])->middleware('throttle:write');
-        Route::post('/{id}', [DepartmentChargeController::class, 'update'])->middleware('throttle:write');
-        Route::delete('/{id}', [DepartmentChargeController::class, 'destroy'])->middleware('throttle:write');
+    // ── Unit Charges ──────────────────────────────────
+    Route::prefix('department-charges')->name('unitCharges.')->middleware('role:admin,super-admin')->group(function () {
+        Route::get('/', [UnitChargeController::class, 'index']);
+        Route::get('/available-expenses', [UnitChargeController::class, 'availableExpenses']);
+        Route::get('/{id}', [UnitChargeController::class, 'show']);
+        Route::get('/{id}/history', [UnitChargeController::class, 'history']);
+        Route::post('/', [UnitChargeController::class, 'store'])->middleware('throttle:write');
+        Route::post('/{id}', [UnitChargeController::class, 'update'])->middleware('throttle:write');
+        Route::delete('/{id}', [UnitChargeController::class, 'destroy'])->middleware('throttle:write');
     });
 
     // ── Water Readings ───────────────────────────────────────
@@ -447,11 +448,11 @@ Route::middleware('auth:sanctum')->group(function () {
         // Read - admin only (financial data)
         Route::get('/', [WaterReadingController::class, 'index'])->middleware('role:admin,super-admin');
         Route::get('/byId/{id}', [WaterReadingController::class, 'show'])->middleware('role:admin,super-admin');
-        Route::get('/last-by-department/{departmentId}', [WaterReadingController::class, 'getLastByDepartment'])->middleware('role:admin,super-admin');
-        Route::get('/previous-by-department/{departmentId?}', [WaterReadingController::class, 'getPreviousByDepartment'])->middleware('role:admin,super-admin');
+        Route::get('/last-by-department/{unitId}', [WaterReadingController::class, 'getLastByUnit'])->middleware('role:admin,super-admin');
+        Route::get('/previous-by-department/{departmentId?}', [WaterReadingController::class, 'getPreviousByUnit'])->middleware('role:admin,super-admin');
         Route::get('/last-common', [WaterReadingController::class, 'getLastCommonReading'])->middleware('role:admin,super-admin');
         Route::get('/consumption-by-month', [WaterReadingController::class, 'consumptionByMonth'])->middleware('role:admin,super-admin');
-        Route::get('/departments-without-reading', [WaterReadingController::class, 'departmentsWithoutReading'])->middleware('role:admin,super-admin');
+        Route::get('/departments-without-reading', [WaterReadingController::class, 'unitsWithoutReading'])->middleware('role:admin,super-admin');
         // Write - admin only
         Route::post('/', [WaterReadingController::class, 'store'])->middleware('role:admin,super-admin', 'throttle:write');
         Route::post('/u/{id}', [WaterReadingController::class, 'update'])->middleware('role:admin,super-admin', 'throttle:write');
