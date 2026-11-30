@@ -1716,6 +1716,102 @@ class PayController extends Controller
         }
     }
 
+    public function updateExpensePay(Request $request, int $payId)
+    {
+        $pay = Pay::with(['financialTransaction', 'expense'])->find($payId);
+
+        if (! $pay) {
+            Log::warning('returnFail 404: Pago no encontrado');
+
+            return $this->returnFail(404, ['messageType' => 'negative', 'message' => 'Pago no encontrado']);
+        }
+
+        if ((int) $pay->type !== 3) {
+            Log::warning('returnFail 403: Este pago no es de tipo gasto');
+
+            return $this->returnFail(403, ['messageType' => 'negative', 'message' => 'Este pago no es de tipo gasto']);
+        }
+
+        $validated = Validator::make($request->all(), [
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'reference' => ['nullable', 'string'],
+            'pay_date' => ['required'],
+            'change_description' => ['required', 'string', 'min:5', 'max:1000'],
+            'vaucher' => ['nullable', 'file', 'max:10240'],
+        ], [
+            'amount.required' => 'El monto es requerido',
+            'amount.numeric' => 'El monto no es válido',
+            'amount.min' => 'El monto debe ser mayor a cero',
+            'pay_date.required' => 'La fecha de pago es requerida',
+            'change_description.required' => 'El motivo del cambio es obligatorio',
+            'change_description.min' => 'El motivo del cambio debe tener al menos 5 caracteres',
+            'change_description.max' => 'El motivo del cambio no puede exceder 1000 caracteres',
+        ]);
+
+        if ($validated->fails()) {
+            Log::warning('returnFail 422: '.$validated->errors()->first());
+
+            return $this->returnFail(422, ['messageType' => 'negative', 'message' => $validated->errors()->first()]);
+        }
+
+        DB::beginTransaction();
+        try {
+            $oldAmount = round((float) $pay->amount, 2);
+            $newAmount = round((float) $request->amount, 2);
+            $amountDiff = round($newAmount - $oldAmount, 2);
+
+            $pay->update([
+                'amount' => $newAmount,
+                'reference' => $request->reference ?? $pay->reference,
+                'pay_date' => date('Y-m-d', strtotime($request->pay_date)),
+                'change_description' => $request->change_description,
+            ]);
+
+            if ($request->hasFile('vaucher')) {
+                $this->uploadExpenseVaucher($pay, $request);
+            }
+
+            // Ajustar la transacción financiera y el saldo de la cuenta
+            $transaction = $pay->financialTransaction;
+            if ($transaction && $amountDiff !== 0.0) {
+                $financialAccount = FinancialAccount::query()
+                    ->whereKey($transaction->financial_account_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($financialAccount) {
+                    // Los pagos de gastos son egresos (restan del saldo)
+                    $financialAccount->current_balance = round(
+                        (float) $financialAccount->current_balance - $amountDiff,
+                        2
+                    );
+                    $financialAccount->save();
+                }
+
+                $transaction->update([
+                    'amount' => $newAmount,
+                    'reference' => (string) ($request->reference ?? $pay->reference),
+                ]);
+            }
+
+            DB::commit();
+
+            $pay->refresh()->load([
+                'expense.provider',
+                'user',
+                'financialTransaction.financialAccount',
+                'financialTransaction.transactionCategory',
+            ]);
+
+            return $this->returnSuccess(200, ['pay' => $pay]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error($e);
+
+            return $this->returnFail(500, ['messageType' => 'negative', 'message' => 'Error al actualizar el pago del gasto']);
+        }
+    }
+
     private function uploadExpenseVaucher(Pay $pay, Request $request)
     {
         if (! $request->hasFile('vaucher')) {

@@ -398,6 +398,7 @@ onMounted(() => {
       :dialog="showViewPayModal"
       :expense="selectedPayExpense"
       @close-modal="showViewPayModal = false"
+      @updated="onPaySuccess"
     />
   </div>
 </template>

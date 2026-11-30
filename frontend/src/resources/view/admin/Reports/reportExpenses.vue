@@ -13,7 +13,7 @@ const categoryStore = useServiceCategoryStore()
 const now = new Date()
 const loading = ref(false)
 const expenses = ref([])
-const filter = ref({ month: null, year: now.getFullYear(), status: null, provider_id: null, category_id: null })
+const filter = ref({ month: (now.getMonth()+1), year: now.getFullYear(), status: null, provider_id: null, category_id: null })
 const providers = ref([])
 const categories = ref([])
 
@@ -70,22 +70,34 @@ onMounted(() => { loadFormOptions(); fetchExpenses() })
     <div class="text-center text-black text-h5 text-bold my-2">Reporte de gastos</div>
     <div class="row q-mb-md q-col-gutter-xs">
       <div class="col-6 col-md-3 md:px-5">
+        <div class="px-1">
+          Mes
+        </div>
         <q-select v-model="filter.month" :options="monthOptions" option-label="name" option-value="value"
-          emit-value map-options dense borderless class="form__inputsRccc" label="Mes" clearable
+          emit-value map-options dense borderless class="form__inputsRccc" clearable
           @update:model-value="fetchExpenses" />
       </div>
       <div class="col-6 col-md-3 md:px-5">
-        <q-input v-model.number="filter.year" type="number" dense borderless class="form__inputsRccc" label="Año"
+        <div class="px-1">
+          Año
+        </div>
+        <q-input v-model.number="filter.year" type="number" dense borderless class="form__inputsRccc"
           @update:model-value="fetchExpenses" />
       </div>
       <div class="col-6 col-md-3 md:px-5">
+        <div class="px-1">
+          Proveedor
+        </div>
         <q-select v-model="filter.provider_id" :options="providers" option-label="name" option-value="id"
-          emit-value map-options dense borderless class="form__inputsRccc" label="Proveedor" clearable
+          emit-value map-options dense borderless class="form__inputsRccc" clearable
           @update:model-value="fetchExpenses" />
       </div>
       <div class="col-6 col-md-3 md:px-5">
+        <div class="px-1">
+          Categoria
+        </div>
         <q-select v-model="filter.category_id" :options="categories" option-label="name" option-value="id"
-          emit-value map-options dense borderless class="form__inputsRccc" label="Categoría" clearable
+          emit-value map-options dense borderless class="form__inputsRccc" clearable
           @update:model-value="fetchExpenses" />
       </div>
     </div>

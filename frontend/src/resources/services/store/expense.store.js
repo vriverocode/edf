@@ -146,6 +146,25 @@ export const useExpenseStore = defineStore('Expenses', {
       })
     },
 
+    async updateExpensePay(payId, payload) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) {
+          throw ''
+        }
+        ApiService.setHeader()
+        ApiService.post(`/api/expenses/pay/${payId}/update`, payload, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+          .then(({ data }) => {
+            if (data.code != 200) throw data
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            reject(response?.data?.error || 'Error al actualizar el pago')
+          })
+      })
+    },
+
     filterQuery(filter) {
       try {
         const params = new URLSearchParams()

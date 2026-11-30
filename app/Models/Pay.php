@@ -25,6 +25,7 @@ class Pay extends Model
         'overpayment_amount',
         'credit_applied',
         'vaucher',
+        'change_description',
         'reference',
         'pay_date',
         'pay_id',

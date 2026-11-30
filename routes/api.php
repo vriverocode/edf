@@ -527,6 +527,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/u/{id}', [ExpenseController::class, 'update'])->middleware('role:admin,super-admin', 'throttle:write');
         // Payment - admin only
         Route::post('/{id}/pay', [PayController::class, 'storeExpensePay'])->middleware('role:admin,super-admin', 'throttle:write');
+        Route::post('/pay/{payId}/update', [PayController::class, 'updateExpensePay'])->middleware('role:admin,super-admin', 'throttle:write');
     });
 
     // ── Reports ──────────────────────────────────────────────
