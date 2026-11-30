@@ -47,19 +47,19 @@ const getQuotas = () => {
 }
 
 const fetchCreditBalances = async () => {
-  const deptIds = new Set();
+  const unitIds = new Set();
   quotas.value.forEach(q => {
     if (q.details) {
       q.details.forEach(d => {
-        if (d.unit?.id) deptIds.add(d.unit.id);
+        if (d.unit?.id) unitIds.add(d.unit.id);
       });
     } else if (q.unit?.id) {
-      deptIds.add(q.unit.id);
+      unitIds.add(q.unit.id);
     }
   });
-  if (deptIds.size === 0) return;
+  if (unitIds.size === 0) return;
   try {
-    const res = await payStore.getCreditBalanceForUnits([...deptIds]);
+    const res = await payStore.getCreditBalanceForUnits([...unitIds]);
     if (res?.code === 200 && res.data?.detail) {
       creditItems.value = res.data.items || [];
     }
@@ -72,11 +72,11 @@ const quotaYear = (quota) => {
   return moment().year();
 };
 
-const creditForDeptPeriod = (deptId, month, year) => {
+const creditForUnitPeriod = (unitId, month, year) => {
   // El backend ya devuelve los saldos; aqui solo se atribuyen al mes de la
   // cuota. Los legacy con mes 0 (Flexible) ya no aplican a ninguna cuota.
   return creditItems.value.reduce((sum, item) => {
-    if (item.unit_id !== deptId) return sum;
+    if (item.unit_id !== unitId) return sum;
     if (item.balance <= 0) return sum;
     const m = Number(item.applicable_month || 0);
     if (m === 0) return sum;
@@ -92,12 +92,12 @@ const getCreditForQuota = (quota) => {
   const month = Number(quota.month);
   const year = quotaYear(quota);
 
-  const deptId = quota.unit?.id;
+  const unitId = quota.unit?.id;
   const detailIds = quota.details
     ? quota.details.map(d => d.unit?.id).filter(Boolean)
-    : (deptId ? [deptId] : []);
+    : (unitId ? [unitId] : []);
 
-  return detailIds.reduce((sum, id) => sum + creditForDeptPeriod(id, month, year), 0);
+  return detailIds.reduce((sum, id) => sum + creditForUnitPeriod(id, month, year), 0);
 }
 
 const quotaAmountAfterCredit = (quota) => {
@@ -347,15 +347,15 @@ const multiCreditAllocations = computed(() => {
     const details = group.details
       ? group.details.filter(d => Number(d.status) === 1)
       : [group]
-    const byDept = {}
+    const byUnit = {}
     details.forEach(d => {
-      const deptId = d.unit?.id ?? group.unit?.id
-      if (!deptId) return
-      byDept[deptId] = (byDept[deptId] || 0) + (Number(d.amount) || 0)
+      const unitId = d.unit?.id ?? group.unit?.id
+      if (!unitId) return
+      byUnit[unitId] = (byUnit[unitId] || 0) + (Number(d.amount) || 0)
     })
     let applied = 0
-    Object.entries(byDept).forEach(([deptId, amount]) => {
-      applied += Math.min(creditForDeptPeriod(Number(deptId), month, year), amount)
+    Object.entries(byUnit).forEach(([unitId, amount]) => {
+      applied += Math.min(creditForUnitPeriod(Number(unitId), month, year), amount)
     })
     applied = Math.round(applied * 100) / 100
     if (applied > 0) {

@@ -42,9 +42,9 @@ const ownerId = computed(() => {
 
 // Alcance admin: la unidad elegida + las demás unidades del mismo
 // propietario (los montos totales de cada card incluyen todas sus unidades).
-const scopeDeptIds = ref([])
+const scopeUnitIds = ref([])
 
-const isAdminWithoutDept = computed(() => isAdmin.value && !unitId.value)
+const isAdminWithoutUnit = computed(() => isAdmin.value && !unitId.value)
 
 const monthOptions = [
   { label: 'Todos', value: 'all' },
@@ -191,17 +191,17 @@ const loadData = async () => {
         try {
           // Solo unidades que posee (DEP, EST, DPO, LAV), sin inquilinos.
           const res = await unitStore.getUnitsByOwner(ownerId.value, { ownedOnly: true })
-          const depts = res.data || []
-          if (depts.length) ids = depts.map(d => d.id).filter(Boolean)
+          const units = res.data || []
+          if (units.length) ids = units.map(d => d.id).filter(Boolean)
         } catch {}
       }
-      scopeDeptIds.value = ids
+      scopeUnitIds.value = ids
       const res = await quotaStore.getAdminMonthlySummary({ unit_ids: ids })
       if (res.code !== 200) throw res
       cards.value = res.data || []
     } else {
       // Cliente: getQuotasByUser ya trae todas las unidades del usuario.
-      scopeDeptIds.value = []
+      scopeUnitIds.value = []
       const res = await quotaStore.getQuotasByUser()
       if (res.code !== 200) throw res
       cards.value = normalizeClientGroups(res.data || [])
@@ -227,7 +227,7 @@ const goToMonth = (card) => {
       params: { month: String(card.month) },
       query: {
         year: String(card.year),
-        ...(scopeDeptIds.value.length ? { unit_ids: scopeDeptIds.value.join(',') } : {}),
+        ...(scopeUnitIds.value.length ? { unit_ids: scopeUnitIds.value.join(',') } : {}),
       },
     })
     return
@@ -350,10 +350,10 @@ onMounted(() => {
             <div v-html="appIcons.mensuality" />
           </div>
           <h3 class="text-lg font-semibold text-gray-900 mb-2">
-            {{ isAdminWithoutDept ? 'Selecciona una unidad' : 'No hay cuotas registradas' }}
+            {{ isAdminWithoutUnit ? 'Selecciona una unidad' : 'No hay cuotas registradas' }}
           </h3>
           <p class="text-gray-600 text-center mb-6">
-            <template v-if="isAdminWithoutDept">
+            <template v-if="isAdminWithoutUnit">
               Abre esta vista desde la lista de unidades para ver las cuotas acumuladas de una unidad.
             </template>
             <template v-else-if="cards.length > 0">

@@ -17,7 +17,7 @@ const isAdmin = computed(() => {
   return ['admin', 'super-admin'].includes(authStore.user?.rol?.name?.toLowerCase() || '')
 })
 
-const myDeptIds = computed(() => {
+const myUnitIds = computed(() => {
   const ids = new Set()
   ;(authStore.user?.units || []).forEach((u) => u?.id && ids.add(u.id))
   ;(authStore.user?.unit_tenants_inquilino || []).forEach(
@@ -26,13 +26,13 @@ const myDeptIds = computed(() => {
   return ids
 })
 
-const canOpenQuota = (dept) => isAdmin.value || myDeptIds.value.has(dept?.unit_id)
+const canOpenQuota = (unit) => isAdmin.value || myUnitIds.value.has(unit?.unit_id)
 
 const now = new Date()
 const year = ref(now.getFullYear())
 const loading = ref(false)
 const report = ref(null)
-const deptFilter = ref(null)
+const unitFilter = ref(null)
 const statusFilter = ref(null)
 const userIdFilter = ref(null)
 const userOptions = ref([])
@@ -71,7 +71,7 @@ const allUnits = computed(() => report.value?.units || [])
 const totals = computed(() => report.value?.totals || {})
 
 // Opciones para el select de filtro
-const deptOptions = computed(() => [
+const unitOptions = computed(() => [
   { label: 'Todos', value: null },
   ...allUnits.value.map((d) => ({ label: d.number.toUpperCase(), value: d.unit_id })),
 ])
@@ -79,8 +79,8 @@ const deptOptions = computed(() => [
 // Unidades filtrados por unidad y/o status
 const units = computed(() => {
   let list = allUnits.value
-  if (deptFilter.value) {
-    list = list.filter((d) => d.unit_id === deptFilter.value)
+  if (unitFilter.value) {
+    list = list.filter((d) => d.unit_id === unitFilter.value)
   }
   if (statusFilter.value !== null) {
     list = list.filter((d) =>
@@ -117,8 +117,8 @@ const filteredTotals = computed(() => {
       paid = 0,
       pending = 0,
       overdue = 0
-    units.value.forEach((dept) => {
-      const m = dept.months[num]
+    units.value.forEach((unit) => {
+      const m = unit.months[num]
       if (!m) return
       amount += Number(m.amount) || 0
       if (m.status === 3) paid += Number(m.amount) || 0
@@ -175,13 +175,13 @@ const loadUsers = async () => {
   }
 }
 
-const goTo = (dept, monthData) => {
-  if (!monthData?.quota_id || !canOpenQuota(dept)) return
+const goTo = (unit, monthData) => {
+  if (!monthData?.quota_id || !canOpenQuota(unit)) return
   router.push(`/client/quota/view/${monthData.quota_id}`)
 }
 
 watch(userIdFilter, () => {
-  deptFilter.value = null
+  unitFilter.value = null
   fetchData()
 })
 
@@ -218,8 +218,8 @@ onMounted(async () => {
       <!-- Filtro por unidad -->
       <div class="col-6 col-md-2">
         <q-select
-          v-model="deptFilter"
-          :options="deptOptions"
+          v-model="unitFilter"
+          :options="unitOptions"
           option-label="label"
           option-value="value"
           emit-value
@@ -352,7 +352,7 @@ onMounted(async () => {
       <table class="monthly-pays-table">
         <thead>
           <tr>
-            <th class="col-fixed col-dept">Unidad</th>
+            <th class="col-fixed col-unit">Unidad</th>
             <th class="col-fixed col-type">Tipo</th>
             <th class="col-fixed col-responsible">Responsable</th>
             <th v-for="m in months" :key="m.num" class="col-month" :title="m.full">
@@ -361,7 +361,7 @@ onMounted(async () => {
           </tr>
           <!-- Filas de resumen al inicio (sticky) -->
           <tr class="totals-row totals-row--paid summary-header-row">
-            <th class="col-fixed col-dept totals-row--paid">COBRADO</th>
+            <th class="col-fixed col-unit totals-row--paid">COBRADO</th>
             <th class="col-fixed col-type totals-row--paid"></th>
             <th class="col-fixed col-responsible totals-row--paid"></th>
             <th v-for="m in months" :key="m.num" class="col-month">
@@ -369,7 +369,7 @@ onMounted(async () => {
             </th>
           </tr>
           <tr class="totals-row totals-row--pending summary-header-row">
-            <th class="col-fixed col-dept totals-row--pending">PENDIENTE</th>
+            <th class="col-fixed col-unit totals-row--pending">PENDIENTE</th>
             <th class="col-fixed col-type totals-row--pending"></th>
             <th class="col-fixed col-responsible totals-row--pending"></th>
             <th v-for="m in months" :key="m.num" class="col-month">
@@ -377,7 +377,7 @@ onMounted(async () => {
             </th>
           </tr>
           <tr class="totals-row totals-row--total summary-header-row">
-            <th class="col-fixed col-dept totals-row--total">TOTAL</th>
+            <th class="col-fixed col-unit totals-row--total">TOTAL</th>
             <th class="col-fixed col-type totals-row--total"></th>
             <th class="col-fixed col-responsible totals-row--total"></th>
             <th v-for="m in months" :key="m.num" class="col-month">
@@ -386,21 +386,21 @@ onMounted(async () => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="dept in units" :key="dept.unit_id">
-            <td class="col-fixed col-dept">{{ dept.number }}</td>
-            <td class="col-fixed col-type">{{ dept.type_label || '—' }}</td>
-            <td class="col-fixed col-responsible text-ellipsis">{{ dept.responsible }}</td>
+          <tr v-for="unit in units" :key="unit.unit_id">
+            <td class="col-fixed col-unit">{{ unit.number }}</td>
+            <td class="col-fixed col-type">{{ unit.type_label || '—' }}</td>
+            <td class="col-fixed col-responsible text-ellipsis">{{ unit.responsible }}</td>
             <td
               v-for="m in months"
               :key="m.num"
               class="col-month"
-              :style="cellStyle(dept.months[m.num])"
-              :title="cellTitle(dept.months[m.num])"
-              :class="{ 'cursor-pointer': canOpenQuota(dept) && dept.months[m.num]?.quota_id }"
-              @click="goTo(dept, dept.months[m.num])"
+              :style="cellStyle(unit.months[m.num])"
+              :title="cellTitle(unit.months[m.num])"
+              :class="{ 'cursor-pointer': canOpenQuota(unit) && unit.months[m.num]?.quota_id }"
+              @click="goTo(unit, unit.months[m.num])"
             >
-              <template v-if="dept.months[m.num]">
-                {{ formatMoney(dept.months[m.num].amount) }}
+              <template v-if="unit.months[m.num]">
+                {{ formatMoney(unit.months[m.num].amount) }}
               </template>
               <template v-else>—</template>
             </td>
@@ -409,7 +409,7 @@ onMounted(async () => {
         <tfoot>
           <!-- Fila: Cobrado por mes -->
           <tr class="totals-row totals-row--paid">
-            <td class="col-fixed col-dept text-bold">COBRADO</td>
+            <td class="col-fixed col-unit text-bold">COBRADO</td>
             <td class="col-fixed col-type"></td>
             <td class="col-fixed col-responsible"></td>
             <td v-for="m in months" :key="m.num" class="col-month text-bold">
@@ -418,7 +418,7 @@ onMounted(async () => {
           </tr>
           <!-- Fila: Pendiente por mes -->
           <tr class="totals-row totals-row--pending">
-            <td class="col-fixed col-dept text-bold">PENDIENTE</td>
+            <td class="col-fixed col-unit text-bold">PENDIENTE</td>
             <td class="col-fixed col-type"></td>
             <td class="col-fixed col-responsible"></td>
             <td v-for="m in months" :key="m.num" class="col-month text-bold">
@@ -427,7 +427,7 @@ onMounted(async () => {
           </tr>
           <!-- Fila: Total por mes -->
           <tr class="totals-row totals-row--total">
-            <td class="col-fixed col-dept text-bold">TOTAL</td>
+            <td class="col-fixed col-unit text-bold">TOTAL</td>
             <td class="col-fixed col-type"></td>
             <td class="col-fixed col-responsible"></td>
             <td v-for="m in months" :key="m.num" class="col-month text-bold">
@@ -553,7 +553,7 @@ onMounted(async () => {
   text-align: left;
 }
 
-.col-dept {
+.col-unit {
   left: 0;
   width: 80px;
   min-width: 80px;

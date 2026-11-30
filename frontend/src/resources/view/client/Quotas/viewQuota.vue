@@ -421,9 +421,9 @@ const fetchQuotaById = async (id, quotaIds = []) => {
     if (quotaIds.length) {
       const ids = new Set(quotaIds.map(Number))
       const units = (data.unit_quotas || []).filter((q) => ids.has(Number(q.id)))
-      const unitDeptIds = new Set(units.map((q) => Number(q.unit_id)))
+      const unitIds = new Set(units.map((q) => Number(q.unit_id)))
       const responsible = (data.responsible_units || [])
-        .filter((u) => unitDeptIds.has(Number(u.id)))
+        .filter((u) => unitIds.has(Number(u.id)))
 
       data.unit_quotas = units
       data.responsible_units = responsible

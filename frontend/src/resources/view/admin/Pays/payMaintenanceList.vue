@@ -110,9 +110,9 @@ const getPayQuotasInfo = (pay) => {
   
   const periods = [...new Set(pay.quotas.map(q => `${q.month_label} ${q.year || ''}`.trim()))].join(', ')
   const units = [...new Set(pay.quotas.map(q => {
-    const dept = q.unit
-    if (!dept) return ''
-    return `${dept.number}`.trim()
+    const unit = q.unit
+    if (!unit) return ''
+    return `${unit.number}`.trim()
   }))].filter(u => u).join(', ')
 
   return { periods, units }

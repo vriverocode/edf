@@ -14,7 +14,7 @@ const readingId = route.params.id
 
 const loading = ref(false)
 const loadingData = ref(false)
-const deptLoading = ref(false)
+const unitLoading = ref(false)
 
 const parseMaskedDecimal = (value, decimals) => {
   if (value === null || value === undefined) return null
@@ -73,7 +73,7 @@ const showNotify = (type, text) => {
 }
 
 const searchUnits = async (find) => {
-  deptLoading.value = true
+  unitLoading.value = true
   try {
     const response = await unitStore.getUnitsByFind(find || '')
     const items = response?.data || []
@@ -84,7 +84,7 @@ const searchUnits = async (find) => {
   } catch (e) {
     unitOptions.value = []
   } finally {
-    deptLoading.value = false
+    unitLoading.value = false
   }
 }
 
@@ -193,7 +193,7 @@ onMounted(() => {
           <div class="text-subtitle2 text-black">Unidad</div>
           <q-select dense borderless class="form__inputsR mt-1" v-model="formData.unit"
             :options="unitOptions" option-label="label" option-value="value" use-input input-debounce="250"
-            :loading="deptLoading" @filter="(val, update) => { update(() => searchUnits(val)) }"
+            :loading="unitLoading" @filter="(val, update) => { update(() => searchUnits(val)) }"
             :rules="[val => !!val || 'La unidad es requerido']" />
         </div>
 

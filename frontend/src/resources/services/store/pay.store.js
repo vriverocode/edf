@@ -221,11 +221,11 @@ export const usePayStore = defineStore('Pay', {
           });
       })
     },
-    async getCreditBalanceForUnits(deptIds, month = null, year = null) {
+    async getCreditBalanceForUnits(unitIds, month = null, year = null) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw '';
         ApiService.setHeader();
-        const parts = deptIds.map(id => `ids[]=${id}`)
+        const parts = unitIds.map(id => `ids[]=${id}`)
         if (month != null && month !== '') parts.push(`month=${month}`)
         if (year != null && year !== '') parts.push(`year=${year}`)
         const params = parts.join('&')

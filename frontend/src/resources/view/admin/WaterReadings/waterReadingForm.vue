@@ -9,7 +9,7 @@ const route = useRoute()
 const waterReadingsStore = useWaterReadingsStore()
 
 const loading = ref(false)
-const deptLoading = ref(false)
+const unitLoading = ref(false)
 const loadingCommon = ref(false)
 const loadingPrevious = ref(false)
 const hasPreviousReading = ref(false)
@@ -126,10 +126,10 @@ const loadCommonReading = async () => {
 
 const loadUnitPreviousReading = async () => {
   if (formData.value.is_common) return
-  const deptId = formData.value.unit?.value
+  const unitId = formData.value.unit?.value
   const month = getMonthValue(formData.value.month)
   const year = formData.value.year
-  if (!deptId || !month || !year) {
+  if (!unitId || !month || !year) {
     hasPreviousReading.value = false
     return
   }
@@ -137,7 +137,7 @@ const loadUnitPreviousReading = async () => {
   loadingPrevious.value = true
   try {
     const response = await waterReadingsStore.getPreviousWaterReadingByUnit(
-      deptId,
+      unitId,
       month,
       year
     )
@@ -173,7 +173,7 @@ const getMonthValue = (val) => {
 }
 
 const searchUnits = async () => {
-  deptLoading.value = true
+  unitLoading.value = true
   try {
     const month = getMonthValue(formData.value.month)
     const year = formData.value.year
@@ -189,7 +189,7 @@ const searchUnits = async () => {
   } catch (e) {
     unitOptions.value = []
   } finally {
-    deptLoading.value = false
+    unitLoading.value = false
   }
 }
 
@@ -271,7 +271,7 @@ const fileSizeInMB = computed(() => {
   // .toFixed(2) recorta los decimales para que se vea limpio (ej: 1.45)
   return size.toFixed(2);
 });
-const navigateDept = (direction) => {
+const navigateUnit = (direction) => {
   const idx = unitOptions.value.findIndex(o => o.value === formData.value.unit?.value)
   const target = direction === 'next' ? idx + 1 : idx - 1
   if (target < 0 || target >= unitOptions.value.length) return
@@ -302,8 +302,8 @@ watch(
 
 watch(
   () => formData.value.unit,
-  (dept) => {
-    if (dept && !formData.value.is_common) {
+  (unit) => {
+    if (unit && !formData.value.is_common) {
       loadUnitPreviousReading()
     }
   }
@@ -326,8 +326,8 @@ watch(
 onMounted(async () => {
   await searchUnits()
   if (sequential.value && route.query.unit_id) {
-    const dept = unitOptions.value.find(o => o.value === Number(route.query.unit_id))
-    if (dept) formData.value.unit = dept
+    const unit = unitOptions.value.find(o => o.value === Number(route.query.unit_id))
+    if (unit) formData.value.unit = unit
   } else if (sequential.value && unitOptions.value.length > 0 && !formData.value.unit) {
     formData.value.unit = unitOptions.value[0]
   }
@@ -354,7 +354,7 @@ onMounted(async () => {
         <div v-if="!formData.is_common" class="col-12 mt-1 px-2 md:px-12">
           <div class="text-subtitle2 text-black">Unidad</div>
           <q-select dense borderless class="form__inputsR mt-1" v-model="formData.unit"
-            :options="unitOptions" option-label="label" option-value="value" :loading="deptLoading"
+            :options="unitOptions" option-label="label" option-value="value" :loading="unitLoading"
             :rules="[val => !!val || 'La unidad es requerido']" />
         </div>
 
@@ -457,7 +457,7 @@ onMounted(async () => {
         </div>
 
         <div class="col-12 mb-2 px-2 md:px-12 flex items-center justify-between mt-4 ">
-          <q-btn outline v-if="sequential && hasPrev" style="border-radius: 0.5rem;" class="px-2" color="grey-7" @click="navigateDept('prev')"
+          <q-btn outline v-if="sequential && hasPrev" style="border-radius: 0.5rem;" class="px-2" color="grey-7" @click="navigateUnit('prev')"
             :disable="loading || navigatingNext">
             <div class="px-4">
               Anterior

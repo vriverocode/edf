@@ -190,6 +190,15 @@ Cambios aplicados en esta pasada:
 - VisitController devuelve la clave `units` (antes `apartments`) para los filtros de visitas.
 - `filterModal` de visitas: el prop se usa como `:unit-options` (antes `:apartment-options`,
   que no coincidía con el prop `unitOptions` y no aplicaba el filtro).
+- Identificadores internos `dept*` normalizados a `unit*`: `deptOptions`, `deptId/deptIds`,
+  `deptRows`, `selectedDept`, `deptSearch`, `deptFilter`, `byDept`, `deptLoading`, etc.
+  Se conservan a propósito:
+  - Las **rutas públicas** `/api/departments/...`, `/api/department-charges`,
+    `/admin/department/...`, etc.
+  - Los nombres de parámetros que son contrato con el backend: `dept_search` y el campo
+    `dept_number` de reportes.
+  - Las etiquetas de UI `Depto`/`depto` y las abreviaturas internas `dpt` (alias de columnas
+    del Excel de residentes).
 
 ### 3.4 Revisar / decidir
 

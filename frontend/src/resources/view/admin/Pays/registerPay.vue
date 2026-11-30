@@ -33,7 +33,7 @@ const userOptions = ref([])
 const userSearch = ref('')
 
 // Step 1b: Unit selector (type=2 only; type=1 uses chips from selectedUser.units)
-const selectedDept = ref(null)
+const selectedUnit = ref(null)
 const units = ref([])
 
 // Derived user from selected unit (for type=2)
@@ -41,7 +41,7 @@ const selectedUser = computed(() => {
   if (isQuotaType.value) {
     return userOptions.value.find(u => u.id === selectedUserId.value) || null
   }
-  return selectedDept.value?.owner || null
+  return selectedUnit.value?.owner || null
 })
 
 const userUnits = computed(() => selectedUser.value?.units || [])
@@ -77,11 +77,11 @@ const monthLabel = computed(() => {
   return `${label} ${year}`
 })
 
-const reserveDeptSearch = ref('')
+const reserveUnitSearch = ref('')
 
-const filteredDepts = computed(() => {
-  if (!reserveDeptSearch.value) return units.value
-  const q = reserveDeptSearch.value.toLowerCase()
+const filteredUnits = computed(() => {
+  if (!reserveUnitSearch.value) return units.value
+  const q = reserveUnitSearch.value.toLowerCase()
   return units.value.filter(
     d => String(d.number).toLowerCase().includes(q) || d.block?.toLowerCase().includes(q),
   )
@@ -144,7 +144,7 @@ const selectedPeriods = computed(() => {
   return [...map.values()].sort((a, b) => a.key - b.key)
 })
 
-// { [periodKey]: { total, detail: { deptId: saldo } } }
+// { [periodKey]: { total, detail: { unitId: saldo } } }
 const creditByPeriod = ref({})
 
 // Por periodo y depto: min(saldo del depto en ese periodo, cuotas del
@@ -155,16 +155,16 @@ const creditAllocations = computed(() => {
   for (const p of selectedPeriods.value) {
     const info = creditByPeriod.value[p.key]
     if (!info) continue
-    const byDept = {}
+    const byUnit = {}
     selectedQuotas.value.forEach((q) => {
       if (quotaPeriodOf(q).key !== p.key) return
       const id = q.unit_id
       if (!id) return
-      byDept[id] = (byDept[id] || 0) + (Number(q.amount) || 0)
+      byUnit[id] = (byUnit[id] || 0) + (Number(q.amount) || 0)
     })
     let applied = 0
-    for (const [deptId, amount] of Object.entries(byDept)) {
-      applied += Math.min(Number(info.detail[deptId]) || 0, amount)
+    for (const [unitId, amount] of Object.entries(byUnit)) {
+      applied += Math.min(Number(info.detail[unitId]) || 0, amount)
     }
     applied = round2(applied)
     if (applied > 0) {
@@ -194,11 +194,11 @@ const fetchCreditBalance = async () => {
   if (!isQuotaType.value || !selectedQuotas.value.length) return
   const periods = selectedPeriods.value
   if (!periods.length) return
-  const deptIds = [...new Set(selectedQuotas.value.map((q) => q.unit_id).filter(Boolean))]
-  if (!deptIds.length) return
+  const unitIds = [...new Set(selectedQuotas.value.map((q) => q.unit_id).filter(Boolean))]
+  if (!unitIds.length) return
   try {
     const results = await Promise.all(
-      periods.map((p) => payStore.getCreditBalanceForUnits(deptIds, p.month, p.year)),
+      periods.map((p) => payStore.getCreditBalanceForUnits(unitIds, p.month, p.year)),
     )
     const byPeriod = {}
     let total = 0
@@ -310,13 +310,13 @@ const loadPendingQuotas = async () => {
 }
 
 const loadPendingBookings = async () => {
-  if (!selectedDept.value) return
+  if (!selectedUnit.value) return
   pendingBookings.value = []
   selectedItem.value = null
   try {
     const res = await reserveStore.getReservesByUser({
       status: 1,
-      unit_id: selectedDept.value.id,
+      unit_id: selectedUnit.value.id,
     })
     pendingBookings.value = res.data.data || []
   } catch {
@@ -335,7 +335,7 @@ const totalSelectedAmount = computed(() => {
 watch(selectedType, (val) => {
   selectedItem.value = null
   selectedQuotas.value = []
-  selectedDept.value = null
+  selectedUnit.value = null
   selectedUserId.value = null
   units.value = []
   pendingQuotas.value = []
@@ -363,9 +363,9 @@ watch([selectedMonth, selectedYear], () => {
   if (isQuotaType.value && selectedUser.value) loadPendingQuotas()
 })
 
-watch(selectedDept, () => {
+watch(selectedUnit, () => {
   selectedItem.value = null
-  if (isReserveType.value && selectedDept.value) loadPendingBookings()
+  if (isReserveType.value && selectedUnit.value) loadPendingBookings()
 })
 
 watch(selectedItem, (item) => {
@@ -612,8 +612,8 @@ loadPayMethods()
         <div v-if="isReserveType" class="mb-6">
           <div class="text-sm font-medium text-gray-700 mb-1">Unidad / Unidad</div>
           <q-select
-            v-model="selectedDept"
-            :options="filteredDepts"
+            v-model="selectedUnit"
+            :options="filteredUnits"
             option-label="number"
             option-value="id"
             placeholder="Buscar por número o propietario..."
@@ -625,8 +625,8 @@ loadPayMethods()
             dense
             borderless
             class="form__inputsR"
-            @filter="(val, update) => { reserveDeptSearch = val; update() }"
-            @filter-abort="() => { reserveDeptSearch = '' }"
+            @filter="(val, update) => { reserveUnitSearch = val; update() }"
+            @filter-abort="() => { reserveUnitSearch = '' }"
           >
             <template v-slot:option="{ itemProps, opt }">
               <q-item v-bind="itemProps" dense style="border-bottom: 1px solid lightgrey;" class="my-1 py-1">
@@ -800,7 +800,7 @@ loadPayMethods()
         <div v-if="isQuotaType && selectedUserId && selectedMonth && !pendingQuotas.length && !loading" class="text-center py-6 text-gray-400 text-sm">
           No hay cuotas pendientes para este usuario en el mes seleccionado.
         </div>
-        <div v-if="isReserveType && selectedDept && !pendingBookings.length && !loading" class="text-center py-6 text-gray-400 text-sm">
+        <div v-if="isReserveType && selectedUnit && !pendingBookings.length && !loading" class="text-center py-6 text-gray-400 text-sm">
           No hay reservas pendientes de pago para esta unidad.
         </div>
 

@@ -18,9 +18,9 @@ const loading = ref(true);
 const quotaStore = useQuotaStore();
 const statusFilter = ref(4);
 const searchName = ref('');
-const selectedDept = ref(null);
-const deptOptions = ref([]);
-const allDeptOptions = ref([]);
+const selectedUnit = ref(null);
+const unitOptions = ref([]);
+const allUnitOptions = ref([]);
 
 const month = computed(() => Number(route.params.month));
 const year = computed(() => Number(route.params.year));
@@ -52,7 +52,7 @@ const recordCount = computed(() =>
   }, 0)
 );
 
-const getDeptSortMeta = (quota) => {
+const getUnitSortMeta = (quota) => {
   const details = Array.isArray(quota?.details) ? quota.details : [];
   const typeOne = details.find((item) => Number(item?.unit?.type) === 1);
   if (typeOne) {
@@ -67,10 +67,10 @@ const getDeptSortMeta = (quota) => {
   };
 };
 
-const sortByDeptInterNumber = (list) =>
+const sortByUnitInterNumber = (list) =>
   [...list].sort((a, b) => {
-    const metaA = getDeptSortMeta(a);
-    const metaB = getDeptSortMeta(b);
+    const metaA = getUnitSortMeta(a);
+    const metaB = getUnitSortMeta(b);
     if (metaA.hasTypeOne !== metaB.hasTypeOne) {
       return metaA.hasTypeOne ? -1 : 1;
     }
@@ -86,15 +86,15 @@ const getQuotas = () => {
   if (searchName.value) {
     filters.ownerSearch = searchName.value;
   }
-  if (selectedDept.value) {
-    filters.deptSearch = selectedDept.value;
+  if (selectedUnit.value) {
+    filters.unitSearch = selectedUnit.value;
   }
   syncToUrl();
   quotaStore
     .getAdminGroupedByOwnerForMonth(month.value, filters)
     .then((response) => {
       if (response.code !== 200) throw response;
-      quotas.value = sortByDeptInterNumber(response.data || []);
+      quotas.value = sortByUnitInterNumber(response.data || []);
     })
     .catch((response) => {
       console.error(response);
@@ -108,7 +108,7 @@ const onChangeStatus = () => {
   getQuotas();
 };
 
-const onChangeDept = () => {
+const onChangeUnit = () => {
   if (restoring.value) return;
   syncToUrl();
   getQuotas();
@@ -122,10 +122,10 @@ const onSearchName = (val) => {
   }, 400);
 };
 
-const filterDept = (val, update) => {
+const filterUnit = (val, update) => {
   update(() => {
     const needle = val.toLowerCase();
-    deptOptions.value = allDeptOptions.value.filter(
+    unitOptions.value = allUnitOptions.value.filter(
       (opt) =>
         opt.label.toLowerCase().includes(needle) ||
         opt.inter_number.includes(needle) ||
@@ -144,7 +144,7 @@ const syncToUrl = () => {
   };
   set('status', statusFilter.value !== 4 ? statusFilter.value : undefined);
   set('search', searchName.value || undefined);
-  set('dept', selectedDept.value || undefined);
+  set('unit', selectedUnit.value || undefined);
   router.replace({ query });
 };
 
@@ -156,8 +156,8 @@ const restoreFromQuery = () => {
   if (route.query.search) {
     searchName.value = route.query.search;
   }
-  if (route.query.dept) {
-    selectedDept.value = route.query.dept;
+  if (route.query.unit) {
+    selectedUnit.value = route.query.unit;
   }
   restoring.value = false;
 };
@@ -167,7 +167,7 @@ const fetchUnits = () => {
   ApiService.get('/api/apartments/byFind')
     .then(({ data }) => {
       if (data.code !== 200) throw data;
-      allDeptOptions.value = (data.data || [])
+      allUnitOptions.value = (data.data || [])
         .filter((d) => d.type === 1 || d.type === 4)
         .sort((a, b) => a.inter_number - b.inter_number)
         .map((d) => ({
@@ -176,7 +176,7 @@ const fetchUnits = () => {
           inter_number: String(d.inter_number ?? ''),
           block: String(d.block ?? ''),
         }));
-      deptOptions.value = allDeptOptions.value;
+      unitOptions.value = allUnitOptions.value;
     })
     .catch(() => {});
 };
@@ -288,9 +288,9 @@ onMounted(() => {
           </q-input>
         </div>
         <div class="col-md-4 col-12 px-2 mt-3 md:mt-0">
-          <q-select dense borderless v-model="selectedDept" :options="deptOptions" emit-value map-options
-          use-input input-debounce="400" @filter="filterDept" placeholder="Unidad"
-          class="form__inputsStatus" clearable @update:model-value="onChangeDept">
+          <q-select dense borderless v-model="selectedUnit" :options="unitOptions" emit-value map-options
+          use-input input-debounce="400" @filter="filterUnit" placeholder="Unidad"
+          class="form__inputsStatus" clearable @update:model-value="onChangeUnit">
             <template v-slot:prepend>
               <q-icon name="eva-home-outline" size="xs" />
             </template>

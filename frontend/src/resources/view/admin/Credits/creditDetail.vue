@@ -6,7 +6,7 @@ import moment from 'moment'
 
 const route = useRoute()
 const payStore = usePayStore()
-const deptId = route.params.id
+const unitId = route.params.id
 
 const balance = ref(0)
 const transactions = ref([])
@@ -15,7 +15,7 @@ const loadingTransactions = ref(true)
 const unit = ref({})
 
 const getBalance = () => {
-  payStore.getCreditBalance(deptId)
+  payStore.getCreditBalance(unitId)
     .then((response) => {
       balance.value = response.data?.balance || 0
       unit.value = response.data?.unit || {}
@@ -25,7 +25,7 @@ const getBalance = () => {
 
 const getTransactions = () => {
   loadingTransactions.value = true
-  payStore.getCreditTransactions(deptId)
+  payStore.getCreditTransactions(unitId)
     .then((response) => {
       transactions.value = response.data || []
     })

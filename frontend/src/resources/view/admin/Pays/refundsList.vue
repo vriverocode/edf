@@ -38,7 +38,7 @@ const yearOptions = [currentYear, currentYear - 1, currentYear - 2].map((y) => (
 const loading = ref(true)
 const refunds = ref([])
 const filterUser = ref('')
-const filterDept = ref('')
+const filterUnit = ref('')
 const filterStatus = ref(statusOptions[0])
 const filterMonth = ref(null)
 const filterYear = ref(yearOptions[0])
@@ -80,7 +80,7 @@ const getRefunds = (page = 1) => {
   loading.value = true
   const params = { paginate: pagination.value.perPage, page }
   if (filterUser.value) params.user = filterUser.value
-  if (filterDept.value) params.unit = filterDept.value
+  if (filterUnit.value) params.unit = filterUnit.value
   if (filterStatus.value?.value) params.status = filterStatus.value.value
   if (filterMonth.value?.value) {
     params.month = filterMonth.value.value
@@ -108,7 +108,7 @@ const applyFilters = () => {
 
 const clearFilters = () => {
   filterUser.value = ''
-  filterDept.value = ''
+  filterUnit.value = ''
   filterStatus.value = statusOptions[0]
   filterMonth.value = null
   filterYear.value = yearOptions[0]
@@ -164,7 +164,7 @@ onMounted(() => {
             <q-input
               dense
               outlined
-              v-model="filterDept"
+              v-model="filterUnit"
               placeholder="Buscar por unidad (número)"
               @keyup.enter="applyFilters"
               clearable

@@ -156,7 +156,7 @@ const creditByPeriod = ref({})
 
 const round2 = (n) => Math.round(n * 100) / 100
 
-const rowDeptId = (row) => row?.unit?.id || row?.unit_id || null
+const rowUnitId = (row) => row?.unit?.id || row?.unit_id || null
 
 const creditAllocations = computed(() => {
   const rows = []
@@ -165,17 +165,17 @@ const creditAllocations = computed(() => {
     const key = periodKeyOf(p)
     const info = creditByPeriod.value[key]
     if (!info) continue
-    const byDept = {}
+    const byUnit = {}
     paymentRows.value.forEach((row) => {
       const rp = periodOf(row)
       if (!rp || periodKeyOf(rp) !== key) return
-      const deptId = rowDeptId(row)
-      if (!deptId) return
-      byDept[deptId] = (byDept[deptId] || 0) + Number(row.amount || 0)
+      const unitId = rowUnitId(row)
+      if (!unitId) return
+      byUnit[unitId] = (byUnit[unitId] || 0) + Number(row.amount || 0)
     })
     let applied = 0
-    for (const [deptId, amount] of Object.entries(byDept)) {
-      applied += Math.min(Number(info.detail[deptId]) || 0, amount)
+    for (const [unitId, amount] of Object.entries(byUnit)) {
+      applied += Math.min(Number(info.detail[unitId]) || 0, amount)
     }
     applied = round2(applied)
     if (applied > 0) {
@@ -412,19 +412,19 @@ const fetchCreditBalance = async () => {
     return
   }
   try {
-    const deptIds = []
+    const unitIds = []
     if (toPay.value.breakdown && toPay.value.breakdown.length) {
       toPay.value.breakdown.forEach(item => {
-        if (item.unit?.id) deptIds.push(item.unit.id)
+        if (item.unit?.id) unitIds.push(item.unit.id)
       })
     } else if (toPay.value.unit_id) {
-      deptIds.push(toPay.value.unit_id)
+      unitIds.push(toPay.value.unit_id)
     }
-    if (deptIds.length === 0) {
+    if (unitIds.length === 0) {
       return
     }
 
-    const uniqueIds = [...new Set(deptIds)]
+    const uniqueIds = [...new Set(unitIds)]
     const periods = quotaPeriods.value
     const results = await Promise.all(
       periods.map(p => payStore.getCreditBalanceForUnits(uniqueIds, p.month, p.year)),

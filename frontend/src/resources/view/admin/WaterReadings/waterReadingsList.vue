@@ -20,20 +20,20 @@ const now = new Date()
 const selectedMonth = ref(now.getMonth()+1)
 const selectedYear = ref(now.getFullYear())
 const availableYears = ref([])
-const selectedDept = ref(null)
+const selectedUnit = ref(null)
 const { page, restoreFromQuery, syncToUrl, onPageChange } = usePaginationState({
   filters: [
     { key: 'month', ref: selectedMonth, parse: Number },
     { key: 'year', ref: selectedYear, parse: Number },
-    { key: 'unit_id', ref: selectedDept, parse: (v) => (v ? Number(v) : null) }
+    { key: 'unit_id', ref: selectedUnit, parse: (v) => (v ? Number(v) : null) }
   ]
 })
 
 const readings = ref([])
 
-const deptOptions = ref([])
-const filteredDeptOptions = ref([])
-const deptLoading = ref(false)
+const unitOptions = ref([])
+const filteredUnitOptions = ref([])
+const unitLoading = ref(false)
 
 const monthOptions = [
   { value: 1, name: 'Enero' },
@@ -77,7 +77,7 @@ const fetchReadings = async () => {
       month: selectedMonth.value,
       year: selectedYear.value
     }
-    if (selectedDept.value) params.unit_id = selectedDept.value
+    if (selectedUnit.value) params.unit_id = selectedUnit.value
 
     const response = await waterReadingsStore.getWaterReadings(params)
     if (response?.code !== 200) throw response
@@ -121,48 +121,48 @@ const onChangeYear = () => {
   fetchReadings()
 }
 
-const onChangeDept = () => {
+const onChangeUnit = () => {
   page.value = 1
   syncToUrl()
   fetchReadings()
 }
 
 const loadUnits = async () => {
-  deptLoading.value = true
+  unitLoading.value = true
   try {
     const response = await unitStore.getUnitsByFind('allWithUser')
     if (response?.code === 200) {
-      deptOptions.value = [
+      unitOptions.value = [
         { label: 'Todos', value: null },
         ...(response.data || []).map(d => ({ label: `${d.number}`, value: d.id }))
       ]
-      filteredDeptOptions.value = deptOptions.value
+      filteredUnitOptions.value = unitOptions.value
     }
   } catch {
-    deptOptions.value = [{ label: 'Todos', value: null }]
-    filteredDeptOptions.value = deptOptions.value
+    unitOptions.value = [{ label: 'Todos', value: null }]
+    filteredUnitOptions.value = unitOptions.value
   } finally {
-    deptLoading.value = false
+    unitLoading.value = false
   }
 }
 
-const filterDept = (val, update) => {
+const filterUnit = (val, update) => {
   if (val === '') {
     update(() => {
-      filteredDeptOptions.value = deptOptions.value
+      filteredUnitOptions.value = unitOptions.value
     })
     return
   }
   update(() => {
     const needle = val.toLowerCase().trim()
-    filteredDeptOptions.value = deptOptions.value.filter(
+    filteredUnitOptions.value = unitOptions.value.filter(
       (opt) => opt.label.toLowerCase().includes(needle)
     )
   })
 }
 
 const onFilterAbort = () => {
-  filteredDeptOptions.value = deptOptions.value
+  filteredUnitOptions.value = unitOptions.value
 }
 
 const startSequential = () => {
@@ -217,19 +217,19 @@ onMounted(() => {
                 dense
                 borderless
                 class="form__inputsR"
-                v-model="selectedDept"
-                :options="filteredDeptOptions"
+                v-model="selectedUnit"
+                :options="filteredUnitOptions"
                 option-label="label"
                 option-value="value"
                 emit-value
                 map-options
                 use-input
                 input-debounce="0"
-                :loading="deptLoading"
-                @filter="filterDept"
+                :loading="unitLoading"
+                @filter="filterUnit"
                 @filter-abort="onFilterAbort"
                 @popup-hide="onFilterAbort"
-                @update:model-value="onChangeDept"
+                @update:model-value="onChangeUnit"
               >
                 <template v-slot:no-option>
                   <q-item>

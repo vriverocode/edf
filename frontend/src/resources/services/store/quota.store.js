@@ -111,7 +111,7 @@ export const useQuotaStore = defineStore('Quota', {
           });
       });
     },
-    async getAdminGroupedByOwnerForMonth(month, { year, status, ownerSearch, deptSearch } = {}) {
+    async getAdminGroupedByOwnerForMonth(month, { year, status, ownerSearch, unitSearch } = {}) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw '';
@@ -123,7 +123,7 @@ export const useQuotaStore = defineStore('Quota', {
           params.set('status', String(status));
         }
         if (ownerSearch) params.set('owner_search', String(ownerSearch));
-        if (deptSearch) params.set('dept_search', String(deptSearch));
+        if (unitSearch) params.set('dept_search', String(unitSearch));
         const qs = params.toString();
         const url = `/api/quotas/admin/by-month/${month}` + (qs ? `?${qs}` : '');
         ApiService.get(url)

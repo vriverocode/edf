@@ -23,7 +23,7 @@ const selectedUser = ref(null)
 const selectedMonth = ref(new Date().getMonth() + 1)
 const selectedYear = ref(new Date().getFullYear())
 
-const deptRows = ref([])
+const unitRows = ref([])
 
 const monthOptions = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -52,8 +52,8 @@ const fetchUsers = async () => {
       const already = users.value.some(u => u.value === me.id)
       if (!already) {
         try {
-          const deptRes = await unitStore.getUnitsByOwner(me.id)
-          const units = (deptRes.data || []).map(d => ({
+          const unitRes = await unitStore.getUnitsByOwner(me.id)
+          const units = (unitRes.data || []).map(d => ({
             id: d.id,
             number: d.number,
             relation: d._relation || 'owner',
@@ -98,11 +98,11 @@ const filterUsers = (val, update) => {
 }
 
 const onUserSelected = (userId) => {
-  deptRows.value = []
+  unitRows.value = []
   if (!userId) return
   const user = users.value.find(u => u.value === userId)
   if (!user) return
-  deptRows.value = (user.units || []).map(unit => ({
+  unitRows.value = (user.units || []).map(unit => ({
     unit_id: unit.id,
     number: unit.number,
     relation: unit.relation,
@@ -112,7 +112,7 @@ const onUserSelected = (userId) => {
   }))
 }
 
-const deptSubtotal = (row) => {
+const unitSubtotal = (row) => {
   const chargesTotal = row.charges.reduce((sum, c) => {
     const monthly = c.monthly_amount ?? (c.total_amount / c.installments)
     return sum + monthly
@@ -122,7 +122,7 @@ const deptSubtotal = (row) => {
 
 // Diálogo de gasto por unidad
 const chargeDialog = ref(false)
-const chargeDeptIndex = ref(null)
+const chargeUnitIndex = ref(null)
 const chargeTab = ref('new')
 const chargeForm = ref({ description: '', total_amount: 0, installments: 1 })
 const existingCharges = ref([])
@@ -167,14 +167,14 @@ const filterCharges = (val, update) => {
   })
 }
 
-const openChargeDialog = (deptIndex) => {
-  chargeDeptIndex.value = deptIndex
+const openChargeDialog = (unitIndex) => {
+  chargeUnitIndex.value = unitIndex
   chargeForm.value = { description: '', total_amount: 0, installments: 1 }
   selectedExistingCharge.value = null
   chargeTab.value = 'new'
   chargeDialog.value = true
-  const deptId = deptRows.value[deptIndex].unit_id
-  fetchExistingCharges(deptId)
+  const unitId = unitRows.value[unitIndex].unit_id
+  fetchExistingCharges(unitId)
 }
 
 const addCharge = () => {
@@ -185,12 +185,12 @@ const addCharge = () => {
     }
     const charge = existingCharges.value.find(c => c.value === selectedExistingCharge.value)
     if (!charge) return
-    const already = deptRows.value[chargeDeptIndex.value].charges.some(c => c.id === charge.id)
+    const already = unitRows.value[chargeUnitIndex.value].charges.some(c => c.id === charge.id)
     if (already) {
       Notify.create({ color: 'warning', message: 'Este cargo ya está agregado' })
       return
     }
-    deptRows.value[chargeDeptIndex.value].charges.push({
+    unitRows.value[chargeUnitIndex.value].charges.push({
       id: charge.id,
       description: charge.description,
       total_amount: charge.total_amount,
@@ -203,14 +203,14 @@ const addCharge = () => {
       Notify.create({ color: 'negative', message: 'Completa los campos del gasto' })
       return
     }
-    deptRows.value[chargeDeptIndex.value].charges.push({ ...chargeForm.value })
+    unitRows.value[chargeUnitIndex.value].charges.push({ ...chargeForm.value })
   }
   chargeDialog.value = false
-  chargeDeptIndex.value = null
+  chargeUnitIndex.value = null
 }
 
-const removeCharge = (deptIndex, chargeIndex) => {
-  deptRows.value[deptIndex].charges.splice(chargeIndex, 1)
+const removeCharge = (unitIndex, chargeIndex) => {
+  unitRows.value[unitIndex].charges.splice(chargeIndex, 1)
 }
 
 const submit = async () => {
@@ -222,7 +222,7 @@ const submit = async () => {
     Notify.create({ color: 'negative', message: 'Selecciona mes y año' })
     return
   }
-  const withAmount = deptRows.value.filter(r => r.total_amount > 0)
+  const withAmount = unitRows.value.filter(r => r.total_amount > 0)
   if (!withAmount.length) {
     Notify.create({ color: 'negative', message: 'Ingresa al menos un monto total en una unidad' })
     return
@@ -234,7 +234,7 @@ const submit = async () => {
       user_id: selectedUser.value,
       month: selectedMonth.value,
       year: selectedYear.value,
-      units: deptRows.value.map(r => ({
+      units: unitRows.value.map(r => ({
         unit_id: r.unit_id,
         total_amount: r.total_amount,
         water_amount: r.water_amount,
@@ -321,9 +321,9 @@ onMounted(fetchUsers)
       </div>
     </div>
 
-    <div v-if="deptRows.length" class="q-mt-lg md:px-20 ">
+    <div v-if="unitRows.length" class="q-mt-lg md:px-20 ">
       <div class="text-h6 text-bold q-mb-sm">Unidades</div>
-      <q-card flat bordered class="q-mb-md py-5" style="border-radius: 0.8rem;" v-for="(row, deptIndex) in deptRows" :key="row.unit_id">
+      <q-card flat bordered class="q-mb-md py-5" style="border-radius: 0.8rem;" v-for="(row, unitIndex) in unitRows" :key="row.unit_id">
         <q-card-section class="row items-start q-pa-sm">
           <div class="col-12 col-md-1 md:pt-4">
             <div class="text-caption text-grey-7">Unidad</div>
@@ -342,7 +342,7 @@ onMounted(fetchUsers)
             />
             <div
               class="mt-2 text-primary cursor-pointer"
-              @click="openChargeDialog(deptIndex)"
+              @click="openChargeDialog(unitIndex)"
               style="text-decoration: underline; "
             >
              Añadir gasto
@@ -361,7 +361,7 @@ onMounted(fetchUsers)
           </div>
           <div class="col-12 col-md-3 q-px-sm md:pt-6">
             <div class="text-caption text-grey-7">Subtotal</div>
-            <div class="text-bold text-primary">S/. {{ deptSubtotal(row).toFixed(2) }}</div>
+            <div class="text-bold text-primary">S/. {{ unitSubtotal(row).toFixed(2) }}</div>
           </div>
 
           <div v-if="row.charges.length" class="col-12 q-mt-sm">
@@ -383,7 +383,7 @@ onMounted(fetchUsers)
                   color="negative"
                   icon="eva-close-outline"
                   size="sm"
-                  @click="removeCharge(deptIndex, chargeIndex)"
+                  @click="removeCharge(unitIndex, chargeIndex)"
                 />
               </div>
             </div>

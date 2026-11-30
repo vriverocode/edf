@@ -18,7 +18,7 @@ const dialog = ref(props.dialog)
 
 const segmentType = ref('all')
 const segmentIds = ref([])
-const deptOptions = ref([])
+const unitOptions = ref([])
 const userOptions = ref([])
 const towerInput = ref('')
 const floorInput = ref('')
@@ -31,13 +31,13 @@ const segmentOptions = [
   { value: 'user', label: 'Por usuario' },
 ]
 
-const loadDeptOptions = async () => {
+const loadUnitOptions = async () => {
   try {
     const res = await unitStore.getPaginationUnit({ page: 1, search: '', filter: 0, type: 0, per_page: 999 })
     const list = res?.data?.data || []
-    deptOptions.value = list.map(d => ({ label: `#${d.number} — ${d.address || ''}`, value: d.id }))
+    unitOptions.value = list.map(d => ({ label: `#${d.number} — ${d.address || ''}`, value: d.id }))
   } catch {
-    deptOptions.value = []
+    unitOptions.value = []
   }
 }
 
@@ -257,7 +257,7 @@ watch(() => props.dialog, (newValue) => {
             </div>
             <div v-if="segmentType === 'unit'" class="col-md-6 col-12 mt-2 px-2 md:px-12">
               <div class="text-subtitle2 text-black">Unidades</div>
-              <q-select dense borderless v-model="segmentIds" :options="deptOptions"
+              <q-select dense borderless v-model="segmentIds" :options="unitOptions"
                 option-label="label" option-value="value" emit-value map-options multiple
                 class="form__inputsR mt-1" color="primary" />
             </div>

@@ -241,7 +241,7 @@ onMounted(() => {
                 <div v-if="!row.email && !row.phone" class="text-grey-6">—</div>
               </div>
               <div class="repbok-cell" data-title="Unidades (Deuda)">
-                <q-chip v-for="dept in row.units" :key="dept" size="0.8rem" color="primary" text-color="white" class="q-mr-xs q-mb-xs">{{ dept }}</q-chip>
+                <q-chip v-for="unit in row.units" :key="unit" size="0.8rem" color="primary" text-color="white" class="q-mr-xs q-mb-xs">{{ unit }}</q-chip>
                 <div v-if="!row.units.length" class="text-grey-6 text-caption">—</div>
               </div>
               <div class="repbok-cell" data-title="N° Cuotas">

@@ -121,8 +121,8 @@ const totalExtraCharges = computed(() =>
 // El aplicado se lee de pays.credit_applied porque el saldo disponible vuelve a 0
 // al consumirse, y asi el descuento queda siempre visible en la cuota que lo uso.
 const creditForQuota = (quota) => {
-  const deptId = quota.unit?.id;
-  const available = Number(creditBalances.value[deptId] || 0);
+  const unitId = quota.unit?.id;
+  const available = Number(creditBalances.value[unitId] || 0);
   const applied = Number(getDisplayPay(quota)?.credit_applied || 0);
   return { available, applied, total: available + applied };
 };
@@ -210,10 +210,10 @@ const expensesByCategory = computed(() => {
 const fetchCreditBalances = async () => {
   creditBalances.value = {};
   creditItems.value = [];
-  const deptIds = [...new Set(
+  const unitIds = [...new Set(
     quotas.value.map(q => q.unit?.id).filter(Boolean)
   )];
-  if (!deptIds.length) return;
+  if (!unitIds.length) return;
   // Siempre se envía año: sin año el backend no filtra y devolvería créditos
   // de meses/años distintos a los de esta página.
   const firstQuota = quotas.value[0] || {};
@@ -226,7 +226,7 @@ const fetchCreditBalances = async () => {
         : new Date().getFullYear()));
   try {
     const res = await payStore.getCreditBalanceForUnits(
-      deptIds,
+      unitIds,
       Number(route.params.month),
       pageYear
     );
@@ -370,7 +370,7 @@ const totalWaterAmount = computed(() => {
 });
 
 const totalCreditBalance = computed(() => {
-  const deptIds = quotas.value.map(q => q.unit?.id).filter(Boolean);
+  const unitIds = quotas.value.map(q => q.unit?.id).filter(Boolean);
   if (!creditItems.value.length) {
     // fallback: sumar por unit_id
     return quotas.value.reduce((sum, q) => {
@@ -378,7 +378,7 @@ const totalCreditBalance = computed(() => {
     }, 0);
   }
   return creditItems.value.reduce((sum, item) => {
-    if (!deptIds.includes(item.unit_id)) return sum;
+    if (!unitIds.includes(item.unit_id)) return sum;
     if (Number(item.balance) <= 0) return sum;
     return sum + Number(item.balance);
   }, 0);
