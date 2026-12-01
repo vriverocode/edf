@@ -7,6 +7,7 @@ use App\Models\CreditTransaction;
 use App\Models\Departament;
 use App\Models\Pay;
 use App\Models\Quota;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -63,9 +64,9 @@ class CreditService
 
     /**
      * Saldo a favor aplicable a las cuotas pendientes (status 1) de los
-     * departamentos dados: por cada depto se suman los créditos cuyo
-     * mes/año coincide con el de alguna cuota pendiente, con tope al saldo
-     * pendiente de ese depto (un crédito solo descuenta la cuota de su depto).
+     * departamentos dados: por cada periodo (mes/año) con cuotas pendientes
+     * se suman los créditos elegibles de ese periodo entre los departamentos
+     * indicados, con tope igual a la suma de las cuotas pendientes de ese periodo.
      */
     public function getBalanceForPendingQuotas(array $deptIds): float
     {
@@ -76,47 +77,40 @@ class CreditService
         $pending = Quota::whereIn('departament_id', $deptIds)
             ->where('status', 1)
             ->whereNotNull('month')
-            ->get(['departament_id', 'month', 'year', 'due_date']);
+            ->get(['departament_id', 'month', 'year', 'due_date', 'amount']);
 
         if ($pending->isEmpty()) {
             return 0.0;
         }
 
-        $periodsByDept = $pending->groupBy('departament_id')->map(function ($quotas) {
-            return $quotas->map(function (Quota $quota) {
-                $year = $quota->year !== null && $quota->year !== ''
-                    ? (int) $quota->year
-                    : ($quota->due_date ? (int) Carbon::parse($quota->due_date)->year : (int) Carbon::now()->year);
+        $pendingByPeriod = [];
+        foreach ($pending as $quota) {
+            if (! $quota->isMonthly()) {
+                continue;
+            }
+            $periodKey = (int) $quota->month.'|'.$quota->resolvedYear();
+            $pendingByPeriod[$periodKey] = round(($pendingByPeriod[$periodKey] ?? 0.0) + (float) $quota->amount, 2);
+        }
 
-                return [(int) $quota->month, $year];
-            })->unique()->values();
-        });
+        if ($pendingByPeriod === []) {
+            return 0.0;
+        }
 
-        $pendingByDept = $pending->groupBy('departament_id')
-            ->map(fn ($quotas) => round((float) $quotas->sum('amount'), 2));
-
-        $balances = CreditBalance::whereIn('departament_id', array_keys($periodsByDept->all()))
+        $balances = CreditBalance::whereIn('departament_id', $deptIds)
             ->where('balance', '>', 0)
             ->get();
 
         $total = 0.0;
-        foreach ($balances->groupBy('departament_id') as $deptId => $rows) {
-            $periods = $periodsByDept->get($deptId) ?? collect();
-            if ($periods->isEmpty()) {
-                continue;
-            }
-
-            $applicable = (float) $rows
-                ->filter(function (CreditBalance $balance) use ($periods) {
-                    return $periods->contains(function (array $period) use ($balance) {
-                        return $period[0] === (int) $balance->applicable_month
-                            && ($balance->applicable_year === null
-                                || $period[1] === (int) $balance->applicable_year);
-                    });
+        foreach ($pendingByPeriod as $periodKey => $periodAmount) {
+            [$month, $year] = array_map('intval', explode('|', $periodKey));
+            $applicable = (float) $balances
+                ->filter(function (CreditBalance $balance) use ($month, $year) {
+                    return (int) $balance->applicable_month === $month
+                        && ($balance->applicable_year === null || (int) $balance->applicable_year === $year);
                 })
                 ->sum('balance');
 
-            $total += min($applicable, (float) ($pendingByDept->get($deptId) ?? 0.0));
+            $total += min($applicable, $periodAmount);
         }
 
         return round($total, 2);
@@ -249,64 +243,127 @@ class CreditService
     }
 
     /**
-     * Máximo de crédito consumible sobre un set de cuotas: por cada
-     * periodo seleccionado y cada depto, min(saldo elegible del depto en
-     * ese periodo, suma de las cuotas del depto en ese periodo). Un saldo
-     * de junio solo puede descontar cuotas de junio de ese depto.
+     * Departamentos cuyos saldos a favor son elegibles para cubrir un set de
+     * cuotas: los departamentos presentes en las cuotas y, si el usuario está
+     * pagando cuotas de sus unidades propias, también sus demás unidades propias
+     * (sin inquilino pagador).
      */
-    public function maxApplicableForQuotas(Collection $quotas): float
+    public function creditDeptIdsForQuotas(Collection $quotas, ?User $user = null): array
     {
-        $amounts = $this->quotaAmountsByDeptPeriod($quotas);
-        if ($amounts === []) {
+        $quotaDeptIds = $quotas->pluck('departament_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($user === null || $quotaDeptIds === []) {
+            return $quotaDeptIds;
+        }
+
+        $hasOwnedQuota = $quotas->contains(function (Quota $quota) use ($user) {
+            $dept = $quota->relationLoaded('departament')
+                ? $quota->departament
+                : Departament::find($quota->departament_id);
+
+            return $dept
+                && (int) $dept->user_id === (int) $user->id
+                && $quota->peoples_x_departments_id === null;
+        });
+
+        if (! $hasOwnedQuota) {
+            return $quotaDeptIds;
+        }
+
+        $ownedIds = Departament::where('user_id', $user->id)
+            ->where(function ($q) {
+                $q->where('tenant_pays_quota', false)
+                    ->orWhereNull('tenant_pays_quota');
+            })
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $merged = array_values(array_unique(array_merge($quotaDeptIds, $ownedIds)));
+        sort($merged);
+
+        return $merged;
+    }
+
+    /**
+     * Máximo de crédito consumible sobre un set de cuotas: por cada
+     * periodo seleccionado, min(saldo total elegible entre los departamentos
+     * del usuario en ese periodo, suma de todas las cuotas del set en ese
+     * periodo). Así, el saldo de una unidad del propietario puede cubrir las
+     * cuotas de otras unidades suyas en el mismo periodo.
+     */
+    public function maxApplicableForQuotas(Collection $quotas, ?User $user = null): float
+    {
+        $periodTotals = $this->quotaAmountsByPeriod($quotas);
+        if ($periodTotals === []) {
             return 0.0;
         }
 
-        // Una consulta de saldos por periodo (mes/año) para todos sus deptos.
-        $byPeriod = [];
-        foreach ($amounts as $key => $amount) {
-            [$deptId, $month, $year] = array_map('intval', explode('|', $key));
-            $byPeriod[$month.'|'.$year][] = ['dept_id' => $deptId, 'amount' => $amount];
+        $creditDeptIds = $this->creditDeptIdsForQuotas($quotas, $user);
+        if ($creditDeptIds === []) {
+            return 0.0;
         }
 
         $total = 0.0;
-        foreach ($byPeriod as $periodKey => $rows) {
+        foreach ($periodTotals as $periodKey => $periodQuotaAmount) {
             [$month, $year] = array_map('intval', explode('|', $periodKey));
-            $detail = $this->getBalanceForDepartments(
-                array_column($rows, 'dept_id'),
+            $periodCredit = (float) $this->getBalanceForDepartments(
+                $creditDeptIds,
                 $month,
                 $year
-            )['detail'];
+            )['total'];
 
-            foreach ($rows as $row) {
-                $total += min($row['amount'], (float) ($detail[$row['dept_id']] ?? 0.0));
-            }
+            $total += min($periodQuotaAmount, $periodCredit);
         }
 
         return round($total, 2);
     }
 
     /**
-     * Suma de montos de cuotas por "depto|mes|año" (solo cuotas mensuales).
+     * Suma de montos de cuotas por "mes|año" (solo cuotas mensuales),
+     * ordenadas cronológicamente.
      */
-    private function quotaAmountsByDeptPeriod(Collection $quotas): array
+    private function quotaAmountsByPeriod(Collection $quotas): array
     {
-        $amounts = [];
+        $periods = [];
         foreach ($quotas as $quota) {
             if (! $quota->isMonthly()) {
                 continue;
             }
-            $key = (int) $quota->departament_id.'|'.(int) $quota->month.'|'.$quota->resolvedYear();
-            $amounts[$key] = round(($amounts[$key] ?? 0) + (float) $quota->amount, 2);
+            $month = (int) $quota->month;
+            $year = $quota->resolvedYear();
+            $key = $year * 100 + $month;
+            if (! isset($periods[$key])) {
+                $periods[$key] = [
+                    'month' => $month,
+                    'year' => $year,
+                    'amount' => 0.0,
+                ];
+            }
+            $periods[$key]['amount'] = round($periods[$key]['amount'] + (float) $quota->amount, 2);
+        }
+
+        ksort($periods);
+
+        $amounts = [];
+        foreach ($periods as $row) {
+            $amounts[$row['month'].'|'.$row['year']] = $row['amount'];
         }
 
         return $amounts;
     }
 
     /**
-     * Consume el saldo a favor de un pago consolidado multi-mes: recorre
-     * cada depto y periodo del set, tomando solo los saldos elegibles de
-     * ese periodo con tope igual a la suma de las cuotas del depto en ese
-     * periodo, hasta agotar $creditToApply.
+     * Consume el saldo a favor de un pago consolidado multi-mes / multi-unidad:
+     * recorre cada periodo del set, tomando los saldos elegibles de ese periodo
+     * entre las unidades del usuario (priorizando las unidades presentes en el
+     * periodo) con tope igual a la suma total de las cuotas del periodo, hasta
+     * agotar $creditToApply.
      */
     public function applyCreditToConsolidated(Collection $quotas, float $creditToApply, Pay $pay): float
     {
@@ -321,36 +378,46 @@ class CreditService
                 ->sum('amount'), 2);
         }
 
-        $amounts = $this->quotaAmountsByDeptPeriod($quotas);
-        if ($amounts === []) {
+        $periodTotals = $this->quotaAmountsByPeriod($quotas);
+        if ($periodTotals === []) {
             // Sin periodo determinable no se consume crédito: un crédito
             // fijado a un mes nunca se aplica a una cuota de otro mes.
             return 0.0;
         }
 
-        // Orden determinista depto+periodo entre el alta y la aprobación.
-        ksort($amounts);
+        $user = $pay->user_id ? User::find($pay->user_id) : null;
+        $creditDeptIds = $this->creditDeptIdsForQuotas($quotas, $user);
+        if ($creditDeptIds === []) {
+            return 0.0;
+        }
 
         $totalApplied = 0.0;
-        $remaining = $creditToApply;
+        $remaining = round($creditToApply, 2);
 
-        foreach ($amounts as $key => $quotaAmount) {
+        foreach ($periodTotals as $periodKey => $periodQuotaAmount) {
             if ($remaining <= 0) {
                 break;
             }
 
-            [$deptId, $month, $year] = array_map('intval', explode('|', $key));
+            [$month, $year] = array_map('intval', explode('|', $periodKey));
 
-            $dept = Departament::find($deptId);
-            if (! $dept) {
-                continue;
-            }
+            $periodDeptIds = $quotas
+                ->filter(fn (Quota $q) => $q->isMonthly() && (int) $q->month === $month && $q->resolvedYear() === $year)
+                ->pluck('departament_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->all();
 
-            $quotaRemaining = (float) $quotaAmount;
-            $eligible = $this->eligibleBalancesFor([$deptId], $month, $year);
+            $periodQuotaRemaining = (float) $periodQuotaAmount;
+            $eligible = $this->eligibleBalancesFor($creditDeptIds, $month, $year)
+                ->sortBy(fn (CreditBalance $b) => [
+                    in_array((int) $b->departament_id, $periodDeptIds, true) ? 0 : 1,
+                    (int) $b->id,
+                ]);
 
             foreach ($eligible as $creditBalance) {
-                if ($remaining <= 0 || $quotaRemaining <= 0) {
+                if ($remaining <= 0 || $periodQuotaRemaining <= 0) {
                     break;
                 }
 
@@ -360,7 +427,7 @@ class CreditService
                 }
 
                 $available = (float) $creditBalance->balance;
-                $applied = round(min($remaining, $available, $quotaRemaining), 2);
+                $applied = round(min($remaining, $available, $periodQuotaRemaining), 2);
 
                 if ($applied <= 0) {
                     continue;
@@ -370,7 +437,7 @@ class CreditService
                 $creditBalance->update(['balance' => $newBalance]);
 
                 CreditTransaction::create([
-                    'departament_id' => $deptId,
+                    'departament_id' => (int) $creditBalance->departament_id,
                     'type' => CreditTransaction::TYPE_APPLIED,
                     'amount' => $applied,
                     'balance_after' => $newBalance,
@@ -381,7 +448,7 @@ class CreditService
 
                 $totalApplied = round($totalApplied + $applied, 2);
                 $remaining = round($remaining - $applied, 2);
-                $quotaRemaining = round($quotaRemaining - $applied, 2);
+                $periodQuotaRemaining = round($periodQuotaRemaining - $applied, 2);
             }
         }
 

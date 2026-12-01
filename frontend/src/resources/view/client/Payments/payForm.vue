@@ -37,7 +37,7 @@ const quotaStore = useQuotaStore()
 const payStore = usePayStore()
 const payMethodStore = usePayMethodStore()
 const authStore = useAuthStore()
-const { currencySymbol } = storeToRefs(authStore)
+const { user, currencySymbol } = storeToRefs(authStore)
 
 const ready = ref(false)
 const loadError = ref(false)
@@ -150,13 +150,12 @@ const periodTotals = computed(() => {
 const monthDetailsLink = (p) => `/client/quota/details/month/${p.month}?year=${p.year}`
 
 // Saldo a favor: cada crédito solo aplica a cuotas de su propio mes/año,
-// con tope por depto y periodo (mismo criterio que CreditService en el
-// backend), igual que en registerPay del admin.
+// comparando contra la suma total de cuotas del periodo entre las unidades
+// del usuario (mismo criterio que CreditService en el backend), igual que en
+// registerPay del admin.
 const creditByPeriod = ref({})
 
 const round2 = (n) => Math.round(n * 100) / 100
-
-const rowDeptId = (row) => row?.departament?.id || row?.departament_id || null
 
 const creditAllocations = computed(() => {
   const rows = []
@@ -165,19 +164,11 @@ const creditAllocations = computed(() => {
     const key = periodKeyOf(p)
     const info = creditByPeriod.value[key]
     if (!info) continue
-    const byDept = {}
-    paymentRows.value.forEach((row) => {
+    const periodQuotaTotal = paymentRows.value.reduce((sum, row) => {
       const rp = periodOf(row)
-      if (!rp || periodKeyOf(rp) !== key) return
-      const deptId = rowDeptId(row)
-      if (!deptId) return
-      byDept[deptId] = (byDept[deptId] || 0) + Number(row.amount || 0)
-    })
-    let applied = 0
-    for (const [deptId, amount] of Object.entries(byDept)) {
-      applied += Math.min(Number(info.detail[deptId]) || 0, amount)
-    }
-    applied = round2(applied)
+      return rp && periodKeyOf(rp) === key ? sum + Number(row.amount || 0) : sum
+    }, 0)
+    const applied = round2(Math.min(Number(info.total) || 0, periodQuotaTotal))
     if (applied > 0) {
       rows.push({ key, month: p.month, year: p.year, applied })
     }
@@ -420,11 +411,16 @@ const fetchCreditBalance = async () => {
     } else if (toPay.value.departament_id) {
       deptIds.push(toPay.value.departament_id)
     }
-    if (deptIds.length === 0) {
+    const ownedIds = (user.value?.units || [])
+      .filter(u => !u.tenant_pays_quota)
+      .map(u => u.id)
+    const hasOwnedQuota = deptIds.some(id => ownedIds.includes(id))
+    const allDeptIds = hasOwnedQuota ? [...deptIds, ...ownedIds] : deptIds
+    if (allDeptIds.length === 0) {
       return
     }
 
-    const uniqueIds = [...new Set(deptIds)]
+    const uniqueIds = [...new Set(allDeptIds)]
     const periods = quotaPeriods.value
     const results = await Promise.all(
       periods.map(p => payStore.getCreditBalanceForDepartments(uniqueIds, p.month, p.year)),

@@ -539,6 +539,7 @@ class UserController extends Controller
                 'type' => $d->type,
                 'type_label' => $d->type_label,
                 'block' => $d->block,
+                'tenant_pays_quota' => (bool) $d->tenant_pays_quota,
                 'relation' => 'owner',
             ]);
 

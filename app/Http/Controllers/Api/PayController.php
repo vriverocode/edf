@@ -8,6 +8,7 @@ use App\Mail\PayClaims;
 use App\Models\BankAccount;
 use App\Models\Booking;
 use App\Models\CreditTransaction;
+use App\Models\Departament;
 use App\Models\DepartmentCharge;
 use App\Models\Expense;
 use App\Models\FinancialAccount;
@@ -86,7 +87,8 @@ class PayController extends Controller
 
             $unitCredits = collect([]);
             if ($consolidated->isNotEmpty() && (float) ($pay->credit_applied ?? 0) > 0) {
-                $deptIds = $consolidated->pluck('departament_id')->unique()->values()->all();
+                $creditService = new CreditService;
+                $deptIds = $creditService->creditDeptIdsForQuotas($consolidated, $pay->user);
 
                 $appliedByDept = CreditTransaction::query()
                     ->where('pay_id', $pay->id)
@@ -95,12 +97,17 @@ class PayController extends Controller
                     ->groupBy('departament_id')
                     ->map(fn ($rows) => round((float) $rows->sum('amount'), 2));
 
+                $allDeptIds = array_values(array_unique(array_merge(
+                    $deptIds,
+                    $appliedByDept->keys()->map(fn ($id) => (int) $id)->all()
+                )));
+
                 // Saldos solo de los periodos del set (multi-mes): en set
                 // multi-mes antes se colaba el saldo de meses ajenos al pago.
                 $balances = [];
                 foreach (Quota::resolveCreditPeriods($consolidated) as $period) {
-                    $partial = (new CreditService)->getBalanceForDepartments(
-                        $deptIds,
+                    $partial = $creditService->getBalanceForDepartments(
+                        $allDeptIds,
                         $period['month'],
                         $period['year']
                     )['detail'];
@@ -110,8 +117,16 @@ class PayController extends Controller
                     }
                 }
 
-                $unitCredits = $consolidated->groupBy('departament_id')->map(function ($quotas, $deptId) use ($appliedByDept, $balances) {
-                    $dept = $quotas->first()->departament;
+                $deptsById = $consolidated->pluck('departament', 'departament_id')->filter();
+                $missingIds = array_diff($allDeptIds, $deptsById->keys()->all());
+                if ($missingIds !== []) {
+                    foreach (Departament::whereIn('id', $missingIds)->get() as $missingDept) {
+                        $deptsById->put($missingDept->id, $missingDept);
+                    }
+                }
+
+                $unitCredits = collect($allDeptIds)->map(function ($deptId) use ($deptsById, $appliedByDept, $balances) {
+                    $dept = $deptsById->get($deptId);
 
                     return [
                         'departament_id' => (int) $deptId,
@@ -394,7 +409,7 @@ class PayController extends Controller
                     }
 
                     $creditService = new CreditService;
-                    $available = $creditService->maxApplicableForQuotas($quotasForCredit);
+                    $available = $creditService->maxApplicableForQuotas($quotasForCredit, $user);
 
                     if ($creditRequested > round($available, 2) + 0.009) {
                         DB::rollBack();

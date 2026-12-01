@@ -131,8 +131,9 @@ const quotaPeriodOf = (q) => {
 }
 
 // Saldo a favor: cada crédito solo aplica a cuotas de su propio mes/año,
-// con tope por depto y periodo (mismo criterio que CreditService en el
-// backend). Así un pago de julio+junio+octubre usa también el crédito de junio.
+// comparando contra la suma total de cuotas del periodo (entre todas las
+// unidades seleccionadas del usuario), mismo criterio que CreditService en el
+// backend. Así, el saldo de una unidad cubre también otras unidades del dueño.
 const round2 = (n) => Math.round(n * 100) / 100
 
 const selectedPeriods = computed(() => {
@@ -147,26 +148,19 @@ const selectedPeriods = computed(() => {
 // { [periodKey]: { total, detail: { deptId: saldo } } }
 const creditByPeriod = ref({})
 
-// Por periodo y depto: min(saldo del depto en ese periodo, cuotas del
-// depto en ese periodo). Espejo exacto de CreditService::maxApplicableForQuotas.
+// Por periodo: min(saldo total disponible en ese periodo entre las unidades
+// del usuario, suma de todas las cuotas del periodo). Espejo exacto de
+// CreditService::maxApplicableForQuotas.
 const creditAllocations = computed(() => {
   const rows = []
   if (!isQuotaType.value) return rows
   for (const p of selectedPeriods.value) {
     const info = creditByPeriod.value[p.key]
     if (!info) continue
-    const byDept = {}
-    selectedQuotas.value.forEach((q) => {
-      if (quotaPeriodOf(q).key !== p.key) return
-      const id = q.departament_id
-      if (!id) return
-      byDept[id] = (byDept[id] || 0) + (Number(q.amount) || 0)
-    })
-    let applied = 0
-    for (const [deptId, amount] of Object.entries(byDept)) {
-      applied += Math.min(Number(info.detail[deptId]) || 0, amount)
-    }
-    applied = round2(applied)
+    const periodQuotaTotal = selectedQuotas.value.reduce((sum, q) => {
+      return quotaPeriodOf(q).key === p.key ? sum + (Number(q.amount) || 0) : sum
+    }, 0)
+    const applied = round2(Math.min(Number(info.total) || 0, periodQuotaTotal))
     if (applied > 0) {
       rows.push({
         key: p.key,
@@ -194,7 +188,12 @@ const fetchCreditBalance = async () => {
   if (!isQuotaType.value || !selectedQuotas.value.length) return
   const periods = selectedPeriods.value
   if (!periods.length) return
-  const deptIds = [...new Set(selectedQuotas.value.map((q) => q.departament_id).filter(Boolean))]
+  const selectedDeptIds = selectedQuotas.value.map((q) => q.departament_id).filter(Boolean)
+  const ownedIds = userUnits.value
+    .filter((u) => u.relation === 'owner' && !u.tenant_pays_quota)
+    .map((u) => u.id)
+  const hasOwnedQuota = selectedDeptIds.some((id) => ownedIds.includes(id))
+  const deptIds = [...new Set(hasOwnedQuota ? [...selectedDeptIds, ...ownedIds] : selectedDeptIds)]
   if (!deptIds.length) return
   try {
     const results = await Promise.all(
@@ -340,6 +339,7 @@ watch(selectedType, (val) => {
   departments.value = []
   pendingQuotas.value = []
   pendingBookings.value = []
+  creditByPeriod.value = {}
   creditBalance.value = 0
   if (Number(val) === 1) {
     loadUsers()
@@ -353,6 +353,7 @@ watch(selectedUserId, (id) => {
   pendingQuotas.value = []
   selectedItem.value = null
   selectedQuotas.value = []
+  creditByPeriod.value = {}
   creditBalance.value = 0
   if (!id) return
   if (isReserveType.value) loadDepartmentsByUser(id)
@@ -383,6 +384,7 @@ watch(selectedQuotas, (items) => {
     })
   } else {
     if (isQuotaType.value) paymentForm.value.amount = null
+    creditByPeriod.value = {}
     creditBalance.value = 0
   }
 }, { deep: true })
