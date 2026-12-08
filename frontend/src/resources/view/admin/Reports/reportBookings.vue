@@ -253,8 +253,8 @@ async function handleExport() {
       sort_dir: filters.value.sort_dir,
       include_cancelled: filters.value.include_cancelled,
     }
-    await reportStore.exportBookings(params)
-    $q.notify({ type: 'positive', message: 'Reporte exportado exitosamente' })
+    await reportStore.downloadBookingsExcel(params)
+    $q.notify({ type: 'positive', message: 'Reporte de reservas exportado correctamente' })
   } catch (err) {
     $q.notify({ type: 'negative', message: err || 'Error al exportar' })
   } finally {
@@ -315,7 +315,7 @@ onMounted(() => {
         </div>
         <div class="col-5 ">
           <q-btn color="green" unelevated label="Exportar Excel" icon="eva-download-outline"
-            :loading="exporting" @click="handleExport" />
+            :loading="exporting" :disable="rows.length === 0" @click="handleExport" />
         </div>
       </div>
     </div>
@@ -450,7 +450,7 @@ onMounted(() => {
       </div>
 
       <!-- Controles de Paginación -->
-      <div v-if="rows.length > 0" class="row justify-end q-mt-lg" style="display: flex !important;">
+      <div v-if="!loading && rows.length > 0" class="row justify-end q-mt-lg" style="display: flex !important;">
         <q-pagination
           v-model="pagination.page"
           :max="Math.max(1, Math.ceil(pagination.rowsNumber / pagination.rowsPerPage))"

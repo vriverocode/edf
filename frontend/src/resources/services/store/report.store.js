@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import moment from 'moment'
 import ApiService from '@/services/axios'
 
 export const useReportStore = defineStore('Report', {
@@ -43,17 +44,14 @@ export const useReportStore = defineStore('Report', {
       })
     },
 
-    async exportBookings(filters) {
+    async downloadBookingsExcel(filters) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
         }
         const token = ApiService.getToken()
         const query = this.filterQuery(filters)
-        const url = import.meta.env.VITE_LARAVEL_API_URL + '/api/reports/bookings/export/v2' + (query ? `?${query}` : '')
-        const link = document.createElement('a')
-        link.href = url
-        link.setAttribute('Authorization', `Bearer ${token}`)
+        const url = import.meta.env.VITE_LARAVEL_API_URL + '/api/reports/bookings/download-excel' + (query ? `?${query}` : '')
         fetch(url, { headers: { Authorization: `Bearer ${token}` } })
           .then((res) => {
             if (!res.ok) throw new Error('Error al exportar')
@@ -63,7 +61,7 @@ export const useReportStore = defineStore('Report', {
             const downloadUrl = window.URL.createObjectURL(blob)
             const a = document.createElement('a')
             a.href = downloadUrl
-            a.download = 'reporte-reservas.xlsx'
+            a.download = `reporte-reservas-${moment().format('YYYY-MM-DD_HHmm')}.xlsx`
             document.body.appendChild(a)
             a.click()
             a.remove()

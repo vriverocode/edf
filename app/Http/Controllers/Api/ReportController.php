@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
-use App\Exports\BookingsExport;
 use App\Exports\DelinquentsExport;
 use App\Exports\MonthlyPaymentsExport;
 use App\Exports\PaymentsExport;
+use App\Exports\ReservationsReportExport;
 use App\Exports\UserQuotasExport;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
@@ -52,13 +52,13 @@ class ReportController extends Controller
         return $this->returnSuccess(200, $bookings);
     }
 
-    public function exportBookings(Request $request): BinaryFileResponse
+    public function downloadBookingsExcel(Request $request): BinaryFileResponse
     {
         $filters = $this->getValidatedFilters($request);
 
-        $filename = 'reservas-'.now()->format('Y-m-d-His').'.xlsx';
+        $filename = 'reporte-reservas-'.now()->format('Y-m-d-His').'.xlsx';
 
-        return Excel::download(new BookingsExport($filters), $filename);
+        return Excel::download(new ReservationsReportExport($filters), $filename);
     }
 
     public function bookingsMetrics(Request $request): JsonResponse

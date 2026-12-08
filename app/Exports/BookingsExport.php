@@ -33,7 +33,9 @@ class BookingsExport implements FromQuery, ShouldAutoSize, WithHeadings, WithMap
 
     public function query(): Builder
     {
-        $query = Booking::with(['user', 'departament', 'comunArea', 'pay'])
+        // Solo se carga el nombre del usuario: el reporte no expone datos de
+        // contacto (email) de las personas.
+        $query = Booking::with(['user:id,name', 'departament', 'comunArea', 'pay'])
             ->filter($this->filters);
 
         $hasStatusFilter = isset($this->filters['status']) && (int) $this->filters['status'] !== -1;

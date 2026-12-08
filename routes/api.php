@@ -535,7 +535,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Reportes de reservas y pagos mensuales: disponibles tambien para residentes
         Route::middleware('role:admin,super-admin,propietario,inquilino,familiar')->group(function () {
             Route::get('/bookings', [ReportController::class, 'bookings']);
-            Route::get('/bookings/export', [ReportController::class, 'exportBookings']);
+            Route::get('/bookings/download-excel', [ReportController::class, 'downloadBookingsExcel']);
             Route::get('/bookings/metrics', [ReportController::class, 'bookingsMetrics']);
             Route::get('/monthly-payments', [ReportController::class, 'monthlyPayments']);
             Route::get('/monthly-payments/export', [ReportController::class, 'exportMonthlyPayments']);

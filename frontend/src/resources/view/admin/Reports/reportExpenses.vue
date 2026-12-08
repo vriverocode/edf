@@ -67,6 +67,26 @@ const monthlyBillLabel = (bill) => {
   return `${m} ${bill.year}`
 }
 
+// Construye la URL pública de un archivo (factura / voucher)
+const fileUrl = (path) => {
+  if (!path) return ''
+  return path.startsWith('http') ? path : urlMedia + path
+}
+
+const invoiceUrl = (expense) => fileUrl(expense?.attachment_url)
+const voucherUrl = (expense) => fileUrl(expense?.pay?.vaucher)
+const hasVoucher = (expense) => Number(expense?.status) === 3 && !!expense?.pay?.vaucher
+
+const isPdf = (path) => {
+  const value = String(path || '').toLowerCase()
+  return value.endsWith('.pdf')
+}
+
+const fileName = (path) => {
+  if (!path) return ''
+  return String(path).split('/').pop() || ''
+}
+
 const periodTitle = computed(() => {
   const monthName = filter.value.month
     ? monthOptions.find((m) => m.value === filter.value.month)?.name
@@ -81,11 +101,11 @@ const isOverdue = (expense) => {
 
 const statusMeta = (status) => {
   const map = {
-    1: { label: 'Pendiente', class: 'repexp-badge--pending', color: 'warning' },
-    2: { label: 'Aprobado p/ pago', class: 'repexp-badge--approved', color: 'primary' },
-    3: { label: 'Pagado', class: 'repexp-badge--paid', color: 'positive' },
+    1: { label: 'Pendiente', color: 'warning' },
+    2: { label: 'Aprobado p/ pago', color: 'primary' },
+    3: { label: 'Pagado', color: 'positive' },
   }
-  return map[Number(status)] || { label: '—', class: 'repexp-badge--none', color: 'grey-6' }
+  return map[Number(status)] || { label: '—', color: 'grey-6' }
 }
 
 // Excluir plantillas (status 4 / is_template) del reporte de gastos reales y aplicar búsqueda local
@@ -113,21 +133,28 @@ const paidExpenses = computed(() => visibleExpenses.value.filter((e) => Number(e
 const pendingExpenses = computed(() => visibleExpenses.value.filter((e) => Number(e.status) !== 3))
 
 const totalAmount = computed(() =>
-  visibleExpenses.value.reduce((s, e) => s + (Number(e.amount) || 0), 0),
+  visibleExpenses.value.reduce((s, e) => s + (Number(e.amount) || 0), 0)
 )
 
 const totalPaidAmount = computed(() =>
-  paidExpenses.value.reduce((s, e) => s + (Number(e.pay?.amount ?? e.amount) || 0), 0),
+  paidExpenses.value.reduce((s, e) => s + (Number(e.pay?.amount ?? e.amount) || 0), 0)
 )
 
 const totalPendingAmount = computed(() =>
-  pendingExpenses.value.reduce((s, e) => s + (Number(e.amount) || 0), 0),
+  pendingExpenses.value.reduce((s, e) => s + (Number(e.amount) || 0), 0)
 )
 
 const paidPercentage = computed(() => {
   if (totalAmount.value <= 0) return 0
   return Math.min(100, Math.round((totalPaidAmount.value / totalAmount.value) * 1000) / 10)
 })
+
+const withInvoiceCount = computed(
+  () => visibleExpenses.value.filter((e) => !!e.attachment_url).length
+)
+const withVoucherCount = computed(
+  () => visibleExpenses.value.filter((e) => !!e.pay?.vaucher).length
+)
 
 const categoryBreakdown = computed(() => {
   const map = {}
@@ -232,8 +259,8 @@ const fetchExpenses = async () => {
     if (lastPage > 1) {
       const rest = await Promise.all(
         Array.from({ length: lastPage - 1 }, (_, idx) =>
-          expenseStore.getExpenses({ ...baseParams, page: idx + 2 }),
-        ),
+          expenseStore.getExpenses({ ...baseParams, page: idx + 2 })
+        )
       )
       rest.forEach((res) => {
         if (res?.code === 200 && Array.isArray(res.data?.data)) {
@@ -262,12 +289,6 @@ const loadFormOptions = async () => {
   }
 }
 
-const openInvoiceAttachment = (url) => {
-  if (!url) return
-  const target = url.startsWith('http') ? url : urlMedia + url
-  window.open(target, '_blank')
-}
-
 const openPayDetail = (expense) => {
   selectedPayExpense.value = expense
   showViewPayModal.value = true
@@ -275,6 +296,7 @@ const openPayDetail = (expense) => {
 
 const exportCsv = () => {
   const headers = [
+    'N°',
     'Emisión',
     'Vencimiento',
     'N° Factura',
@@ -289,9 +311,12 @@ const exportCsv = () => {
     'Monto Pagado',
     'Cuenta Financiera',
     'N° Operación / Referencia',
+    'URL Factura',
+    'URL Voucher',
   ]
 
-  const rows = visibleExpenses.value.map((e) => [
+  const rows = visibleExpenses.value.map((e, idx) => [
+    idx + 1,
     formatDate(e.issue_date),
     formatDate(e.due_date),
     e.invoice_number || '—',
@@ -306,13 +331,16 @@ const exportCsv = () => {
     e.pay ? (Number(e.pay.amount) || 0).toFixed(2) : '0.00',
     e.pay?.financial_transaction?.financial_account?.name || '—',
     e.pay?.reference || '—',
+    invoiceUrl(e) || '—',
+    voucherUrl(e) || '—',
   ])
 
   const totalRow = [
     'TOTALES',
     '',
     '',
-    `${visibleExpenses.value.length} registros`,
+    `${visibleExpenses.length} registros`,
+    '',
     '',
     '',
     '',
@@ -321,6 +349,8 @@ const exportCsv = () => {
     `${paidExpenses.value.length} pagados / ${pendingExpenses.value.length} pendientes`,
     '',
     totalPaidAmount.value.toFixed(2),
+    '',
+    '',
     '',
     '',
   ]
@@ -350,491 +380,537 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="q-py-md md:px-24 lg:px-32 px-3 pb-12 h-full" style="overflow: auto;">
-    <!-- Encabezado corporativo -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 md:p-5 q-mb-md">
-      <div class="row items-center justify-between q-col-gutter-sm">
-        <div class="col-12 col-md-7">
-          <div class="text-overline text-primary font-bold tracking-wider" style="line-height: 1.2;">
-            CONTROL FINANCIERO Y RENDICIÓN DE CUENTAS
-          </div>
-          <h1 class="text-h5 text-bold text-gray-900 q-my-xs">
-            Informe Mensual de Justificación de Gastos
-          </h1>
-          <div class="text-caption text-grey-7 flex flex-wrap items-center gap-3">
-            <span class="flex items-center gap-1">
-              <q-icon name="eva-calendar-outline" size="14px" color="primary" />
-              Periodo: <strong class="text-gray-900">{{ periodTitle }}</strong>
-            </span>
-            <span class="flex items-center gap-1">
-              <q-icon name="eva-clock-outline" size="14px" color="grey-7" />
-              Emitido el {{ moment().format('DD/MM/YYYY HH:mm') }}
-            </span>
-          </div>
-        </div>
-
-        <div class="col-12 col-md-5 flex md:justify-end gap-2 no-print">
-          <q-btn
-            v-if="hasActiveFilter"
-            outline
-            color="grey-7"
-            size="sm"
-            no-caps
-            icon="eva-refresh-outline"
-            label="Restablecer"
-            style="border-radius: 0.5rem;"
-            @click="clearFilters"
-          />
-          <q-btn
-            outline
-            color="primary"
-            size="sm"
-            no-caps
-            icon="eva-printer-outline"
-            label="Imprimir / PDF"
-            style="border-radius: 0.5rem;"
-            :disable="visibleExpenses.length === 0"
-            @click="printReport"
-          />
-          <q-btn
-            unelevated
-            color="positive"
-            size="sm"
-            no-caps
-            icon="eva-download-outline"
-            label="Exportar Excel (CSV)"
-            style="border-radius: 0.5rem;"
-            :disable="visibleExpenses.length === 0"
-            @click="exportCsv"
-          />
+  <div class="report-container q-py-md md:px-36 px-2 pb-10 h-full" style="overflow: auto">
+    <!-- Encabezado del informe -->
+    <div class="row items-start justify-between q-col-gutter-sm q-mb-md">
+      <div class="col-12 col-md">
+        <div class="text-h6 text-weight-bold text-grey-9">Justificación de Gastos</div>
+        <div
+          class="text-caption text-grey-7 q-mt-xs flex flex-wrap items-center"
+          style="gap: 0.75rem"
+        >
+          <span class="flex items-center" style="gap: 0.25rem">
+            <q-icon name="eva-calendar-outline" size="14px" />
+            Periodo: <span class="text-weight-medium text-grey-9">{{ periodTitle }}</span>
+          </span>
+          <span class="flex items-center" style="gap: 0.25rem">
+            <q-icon name="eva-clock-outline" size="14px" />
+            Emitido el {{ moment().format('DD/MM/YYYY HH:mm') }}
+          </span>
         </div>
       </div>
 
-      <!-- Filtros -->
-      <div class="row q-col-gutter-sm q-mt-md pt-3 no-print" style="border-top: 1px solid #f0f0f0;">
-        <div class="col-12 col-sm-6 col-md-3">
-          <div class="text-subtitle2 text-black q-mb-xs">Buscar</div>
-          <q-input
-            v-model="search"
-            dense
-            borderless
-            clearable
-            color="primary"
-            class="form__inputsR"
-            placeholder="Factura, proveedor, concepto..."
-          >
-            <template #prepend>
-              <q-icon name="eva-search-outline" color="grey-6" />
-            </template>
-          </q-input>
-        </div>
-        <div class="col-6 col-sm-3 col-md-2">
-          <div class="text-subtitle2 text-black q-mb-xs">Mes</div>
-          <q-select
-            v-model="filter.month"
-            :options="monthOptions"
-            option-label="name"
-            option-value="value"
-            emit-value
-            map-options
-            dense
-            borderless
-            clearable
-            color="primary"
-            class="form__inputsR"
-            @update:model-value="fetchExpenses"
-          />
-        </div>
-        <div class="col-6 col-sm-3 col-md-2">
-          <div class="text-subtitle2 text-black q-mb-xs">Año</div>
-          <q-input
-            v-model.number="filter.year"
-            type="number"
-            dense
-            borderless
-            color="primary"
-            class="form__inputsR"
-            @update:model-value="fetchExpenses"
-          />
-        </div>
-        <div class="col-6 col-sm-4 col-md-2">
-          <div class="text-subtitle2 text-black q-mb-xs">Estado de pago</div>
-          <q-select
-            v-model="filter.status"
-            :options="statusOptions"
-            option-label="name"
-            option-value="value"
-            emit-value
-            map-options
-            dense
-            borderless
-            clearable
-            color="primary"
-            class="form__inputsR"
-            @update:model-value="fetchExpenses"
-          />
-        </div>
-        <div class="col-6 col-sm-4 col-md-3">
-          <div class="text-subtitle2 text-black q-mb-xs">Proveedor</div>
-          <q-select
-            v-model="filter.provider_id"
-            :options="providers"
-            option-label="name"
-            option-value="id"
-            emit-value
-            map-options
-            dense
-            borderless
-            clearable
-            color="primary"
-            class="form__inputsR"
-            @update:model-value="fetchExpenses"
-          />
-        </div>
-        <div class="col-12 col-sm-4 col-md-3">
-          <div class="text-subtitle2 text-black q-mb-xs">Categoría</div>
-          <q-select
-            v-model="filter.category_id"
-            :options="categories"
-            option-label="name"
-            option-value="id"
-            emit-value
-            map-options
-            dense
-            borderless
-            clearable
-            color="primary"
-            class="form__inputsR"
-            @update:model-value="fetchExpenses"
-          />
-        </div>
+      <div class="col-12 col-md-auto row q-gutter-sm items-center no-print">
+        <q-btn
+          v-if="hasActiveFilter"
+          outline
+          color="grey-7"
+          size="sm"
+          no-caps
+          icon="eva-refresh-outline"
+          label="Restablecer"
+          @click="clearFilters"
+        />
+        <q-btn
+          outline
+          color="primary"
+          size="sm"
+          no-caps
+          icon="eva-printer-outline"
+          label="Imprimir"
+          :disable="visibleExpenses.length === 0"
+          @click="printReport"
+        />
+        <q-btn
+          color="green"
+          unelevated
+          size="sm"
+          no-caps
+          icon="eva-download-outline"
+          label="Exportar Excel"
+          :disable="visibleExpenses.length === 0"
+          @click="exportCsv"
+        />
+      </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="row q-col-gutter-sm items-center q-mb-md no-print">
+      <div class="col-12 col-md-3">
+        <q-input
+          v-model="search"
+          dense
+          borderless
+          clearable
+          color="primary"
+          class="form__inputsR"
+          label="Buscar factura, proveedor o concepto..."
+        >
+          <template #prepend>
+            <q-icon name="eva-search-outline" />
+          </template>
+        </q-input>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <q-select
+          v-model="filter.month"
+          :options="monthOptions"
+          option-label="name"
+          option-value="value"
+          emit-value
+          map-options
+          dense
+          borderless
+          clearable
+          color="primary"
+          class="form__inputsR"
+          label="Mes"
+          @update:model-value="fetchExpenses"
+        />
+      </div>
+
+      <div class="col-6 col-md-1">
+        <q-input
+          v-model.number="filter.year"
+          type="number"
+          dense
+          borderless
+          color="primary"
+          class="form__inputsR"
+          label="Año"
+          @update:model-value="fetchExpenses"
+        />
+      </div>
+
+      <div class="col-6 col-md-2">
+        <q-select
+          v-model="filter.status"
+          :options="statusOptions"
+          option-label="name"
+          option-value="value"
+          emit-value
+          map-options
+          dense
+          borderless
+          clearable
+          color="primary"
+          class="form__inputsR"
+          label="Estado"
+          @update:model-value="fetchExpenses"
+        />
+      </div>
+
+      <div class="col-6 col-md-2">
+        <q-select
+          v-model="filter.provider_id"
+          :options="providers"
+          option-label="name"
+          option-value="id"
+          emit-value
+          map-options
+          dense
+          borderless
+          clearable
+          color="primary"
+          class="form__inputsR"
+          label="Proveedor"
+          @update:model-value="fetchExpenses"
+        />
+      </div>
+
+      <div class="col-12 col-md-2">
+        <q-select
+          v-model="filter.category_id"
+          :options="categories"
+          option-label="name"
+          option-value="id"
+          emit-value
+          map-options
+          dense
+          borderless
+          clearable
+          color="primary"
+          class="form__inputsR"
+          label="Categoría"
+          @update:model-value="fetchExpenses"
+        />
       </div>
     </div>
 
     <!-- Cargando -->
-    <div v-if="loading" class="flex justify-center py-12">
-      <q-spinner-dots color="primary" size="3.5rem" />
+    <div v-if="loading" class="flex justify-center py-10">
+      <q-spinner-dots color="primary" size="3rem" />
     </div>
 
     <!-- Vacío -->
-    <div
-      v-else-if="visibleExpenses.length === 0"
-      class="bg-white rounded-xl border border-gray-200 text-center q-py-xl q-px-md"
-    >
-      <q-icon name="eva-file-text-outline" size="3.5rem" color="grey-5" />
-      <div class="text-h6 text-grey-8 q-mt-sm">No se encontraron gastos para {{ periodTitle }}</div>
-      <div class="text-caption text-grey-6">Ajusta los filtros de periodo, proveedor o estado para consultar otros registros.</div>
+    <div v-else-if="visibleExpenses.length === 0" class="text-center text-grey-6 q-py-xl">
+      <q-icon name="eva-info-outline" size="4rem" color="grey" />
+      <div class="text-h6 q-mt-sm">No hay gastos para {{ periodTitle }}</div>
+      <div class="text-caption">
+        Ajusta los filtros de periodo, proveedor o estado para consultar otros registros.
+      </div>
     </div>
 
     <!-- Contenido del reporte -->
     <template v-else>
-      <!-- Tabla corporativa de justificación -->
-      <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden q-mb-lg">
-        <div class="px-4 py-3 flex items-center justify-between bg-grey-1" style="border-bottom: 1px solid #e5e7eb;">
-          <div class="text-subtitle2 text-bold text-gray-900">
-            Detalle de Gastos Incurridos y Situación de Pago
-          </div>
-          <div class="text-caption text-grey-7">
-            {{ visibleExpenses.length }} registro(s) · {{ paidExpenses.length }} pagado(s) · {{ pendingExpenses.length }} pendiente(s)
-          </div>
+      <!-- Tabla de registros -->
+      <div class="table-wrapper q-mb-lg">
+        <table class="expense-table">
+          <thead>
+            <tr>
+              <th class="col-index">N°</th>
+              <th style="min-width: 105px">Fecha</th>
+              <th style="min-width: 175px">Comprobante</th>
+              <th style="min-width: 155px">Proveedor</th>
+              <th style="min-width: 130px">Categoría</th>
+              <th style="min-width: 230px">Concepto / Justificación</th>
+              <th class="text-right" style="min-width: 115px">Monto</th>
+              <th class="text-center" style="min-width: 130px">Estado</th>
+              <th style="min-width: 185px">Pago registrado</th>
+              <th class="text-center" style="min-width: 150px">Documentos</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr v-for="(expense, idx) in visibleExpenses" :key="expense.id">
+              <td data-title="N°" class="col-index text-grey-7">{{ idx + 1 }}</td>
+
+              <td data-title="Fecha">
+                <div class="text-weight-medium text-grey-9">
+                  {{ formatDate(expense.issue_date) }}
+                </div>
+                <div
+                  v-if="expense.due_date"
+                  class="text-caption"
+                  :class="isOverdue(expense) ? 'text-negative text-weight-medium' : 'text-grey-6'"
+                >
+                  Vence: {{ formatDate(expense.due_date) }}
+                </div>
+              </td>
+
+              <td data-title="Comprobante">
+                <div class="text-weight-medium text-grey-9">
+                  {{ expense.invoice_number || `#${expense.id}` }}
+                </div>
+                <div class="text-caption text-grey-7">{{ expense.expense_type_label || '—' }}</div>
+                <div v-if="expense.monthly_bill" class="text-caption text-primary">
+                  Ppto: {{ monthlyBillLabel(expense.monthly_bill) }}
+                </div>
+              </td>
+
+              <td data-title="Proveedor">
+                <div class="text-grey-9">{{ expense.provider?.name || '—' }}</div>
+              </td>
+
+              <td data-title="Categoría">
+                <div class="text-grey-8">
+                  {{ expense.service_category?.name || 'Sin categoría' }}
+                </div>
+              </td>
+
+              <td data-title="Concepto / Justificación">
+                <div class="expense-desc text-grey-8">{{ expense.description || '—' }}</div>
+                <div
+                  v-if="expense.location_scope || expense.unit"
+                  class="text-caption text-grey-6 q-mt-xs"
+                >
+                  <span v-if="expense.location_scope">{{ expense.location_scope }}</span>
+                  <span v-if="expense.location_scope && expense.unit"> · </span>
+                  <span v-if="expense.unit">{{ expense.unit }}</span>
+                </div>
+              </td>
+
+              <td data-title="Monto" class="text-right tabular-nums">
+                <div class="text-weight-bold text-grey-9">{{ formatMoney(expense.amount) }}</div>
+              </td>
+
+              <td data-title="Estado" class="text-center">
+                <q-chip
+                  :color="statusMeta(expense.status).color"
+                  text-color="white"
+                  size="sm"
+                  class="text-weight-medium"
+                >
+                  {{ statusMeta(expense.status).label }}
+                </q-chip>
+                <div
+                  v-if="isOverdue(expense)"
+                  class="text-caption text-negative text-weight-medium"
+                >
+                  Vencido
+                </div>
+              </td>
+
+              <td data-title="Pago registrado">
+                <template v-if="Number(expense.status) === 3 && expense.pay">
+                  <div class="text-weight-medium text-positive tabular-nums">
+                    {{ formatMoney(expense.pay.amount) }}
+                  </div>
+                  <div class="text-caption text-grey-8">
+                    {{ formatDate(expense.pay.pay_date) }}
+                  </div>
+                  <div
+                    v-if="expense.pay.financial_transaction?.financial_account?.name"
+                    class="text-caption text-grey-7"
+                  >
+                    {{ expense.pay.financial_transaction.financial_account.name }}
+                  </div>
+                  <div v-if="expense.pay.reference" class="text-caption text-grey-6">
+                    Op: {{ expense.pay.reference }}
+                  </div>
+                </template>
+                <span v-else class="text-caption text-grey-6">Sin pago registrado</span>
+              </td>
+
+              <td data-title="Documentos" class="text-center">
+                <div class="column items-center" style="gap: 0.25rem">
+                  <a
+                    v-if="invoiceUrl(expense)"
+                    :href="invoiceUrl(expense)"
+                    target="_blank"
+                    rel="noopener"
+                    class="doc-link"
+                    :title="fileName(expense.attachment_url)"
+                  >
+                    <q-icon
+                      :name="
+                        isPdf(expense.attachment_url)
+                          ? 'eva-file-text-outline'
+                          : 'eva-image-outline'
+                      "
+                      size="14px"
+                    />
+                    Factura
+                  </a>
+
+                  <a
+                    v-if="hasVoucher(expense)"
+                    :href="voucherUrl(expense)"
+                    target="_blank"
+                    rel="noopener"
+                    class="doc-link"
+                    :title="fileName(expense.pay.vaucher)"
+                  >
+                    <q-icon
+                      :name="
+                        isPdf(expense.pay.vaucher) ? 'eva-file-text-outline' : 'eva-image-outline'
+                      "
+                      size="14px"
+                    />
+                    Voucher
+                  </a>
+
+                  <q-btn
+                    v-if="Number(expense.status) === 3 && (expense.pay || expense.pay_id)"
+                    flat
+                    dense
+                    size="sm"
+                    no-caps
+                    color="primary"
+                    icon="eva-eye-outline"
+                    label="Detalle"
+                    class="no-print"
+                    @click="openPayDetail(expense)"
+                  />
+
+                  <span
+                    v-if="!invoiceUrl(expense) && !hasVoucher(expense)"
+                    class="text-caption text-grey-5"
+                  >
+                    —
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+
+          <tfoot>
+            <tr>
+              <td colspan="5" class="text-weight-bold">
+                TOTALES DEL PERIODO ({{ visibleExpenses.length }} comprobantes)
+              </td>
+              <td class="text-caption text-grey-7">
+                {{ withInvoiceCount }} con factura · {{ withVoucherCount }} con voucher
+              </td>
+              <td class="text-right text-weight-bold tabular-nums">
+                {{ formatMoney(totalAmount) }}
+              </td>
+              <td class="text-center text-caption text-weight-medium">
+                {{ paidPercentage }}% pagado
+              </td>
+              <td class="tabular-nums">
+                <div class="text-weight-medium text-positive">
+                  Pagado: {{ formatMoney(totalPaidAmount) }}
+                </div>
+                <div class="text-caption text-grey-8">
+                  Pendiente: {{ formatMoney(totalPendingAmount) }}
+                </div>
+              </td>
+              <td class="no-print"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Analítica del periodo -->
+      <div class="text-subtitle2 text-grey-8 text-weight-bold q-mb-sm">
+        Resumen analítico del periodo
+      </div>
+
+      <div class="row q-col-gutter-sm q-mb-md">
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-card flat bordered class="q-pa-sm text-center h-full">
+            <div class="text-h5 text-weight-bold text-grey-9 tabular-nums">
+              {{ formatMoney(totalAmount) }}
+            </div>
+            <div class="text-caption text-grey-7">
+              Total comprometido ({{ visibleExpenses.length }})
+            </div>
+          </q-card>
         </div>
 
-        <div class="repexp-wrapper">
-          <table class="repexp-table">
-            <thead>
-              <tr>
-                <th style="min-width: 105px;">Fecha</th>
-                <th style="min-width: 120px;">Comprobante</th>
-                <th style="min-width: 170px;">Proveedor / Categoría</th>
-                <th style="min-width: 240px;">Justificación del Gasto</th>
-                <th class="text-right" style="min-width: 115px;">Monto</th>
-                <th class="text-center" style="min-width: 125px;">Estado</th>
-                <th style="min-width: 195px;">Respaldo de Pago</th>
-                <th class="text-center no-print" style="min-width: 105px;">Soportes</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(expense, idx) in visibleExpenses" :key="expense.id">
-                <!-- Fecha -->
-                <td data-title="Fecha">
-                  <div class="font-semibold text-gray-900">{{ formatDate(expense.issue_date) }}</div>
-                  <div v-if="expense.due_date" class="text-xs" :class="isOverdue(expense) ? 'text-negative font-semibold' : 'text-grey-6'">
-                    Vence: {{ formatDate(expense.due_date) }}
-                  </div>
-                </td>
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-card flat bordered class="q-pa-sm text-center h-full">
+            <div class="text-h5 text-weight-bold text-positive tabular-nums">
+              {{ formatMoney(totalPaidAmount) }}
+            </div>
+            <div class="text-caption text-grey-7">Total pagado ({{ paidExpenses.length }})</div>
+          </q-card>
+        </div>
 
-                <!-- Comprobante -->
-                <td data-title="Comprobante">
-                  <div class="font-semibold text-gray-900">
-                    {{ expense.invoice_number || `#${expense.id}` }}
-                  </div>
-                  <div class="text-xs text-grey-6">
-                    {{ expense.expense_type_label || '—' }}
-                  </div>
-                  <div v-if="expense.monthly_bill" class="text-xs text-primary">
-                    Ppto: {{ monthlyBillLabel(expense.monthly_bill) }}
-                  </div>
-                </td>
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-card flat bordered class="q-pa-sm text-center h-full">
+            <div class="text-h5 text-weight-bold text-warning tabular-nums">
+              {{ formatMoney(totalPendingAmount) }}
+            </div>
+            <div class="text-caption text-grey-7">
+              Pendiente por pagar ({{ pendingExpenses.length }})
+            </div>
+          </q-card>
+        </div>
 
-                <!-- Proveedor / Categoría -->
-                <td data-title="Proveedor / Categoría">
-                  <div class="font-semibold text-gray-900">
-                    {{ expense.provider?.name || '—' }}
-                  </div>
-                  <div class="text-xs text-grey-7">
-                    {{ expense.service_category?.name || 'Sin categoría' }}
-                  </div>
-                </td>
-
-                <!-- Justificación -->
-                <td data-title="Justificación del Gasto">
-                  <div class="text-gray-800 repexp-desc">
-                    {{ expense.description || '—' }}
-                  </div>
-                  <div v-if="expense.location_scope || expense.unit" class="text-xs text-grey-6 mt-1">
-                    <span v-if="expense.location_scope">{{ expense.location_scope }}</span>
-                    <span v-if="expense.location_scope && expense.unit"> · </span>
-                    <span v-if="expense.unit">{{ expense.unit }}</span>
-                  </div>
-                </td>
-
-                <!-- Monto -->
-                <td data-title="Monto" class="text-right tabular-nums">
-                  <div class="font-bold text-gray-900">{{ formatMoney(expense.amount) }}</div>
-                </td>
-
-                <!-- Estado -->
-                <td data-title="Estado" class="text-center">
-                  <span class="repexp-badge" :class="statusMeta(expense.status).class">
-                    {{ statusMeta(expense.status).label }}
-                  </span>
-                  <div v-if="isOverdue(expense)" class="text-xs text-negative font-semibold mt-1">
-                    Vencido
-                  </div>
-                </td>
-
-                <!-- Respaldo de pago -->
-                <td data-title="Respaldo de Pago">
-                  <template v-if="Number(expense.status) === 3 && expense.pay">
-                    <div class="font-semibold text-green-800 tabular-nums">
-                      Pagado: {{ formatMoney(expense.pay.amount) }}
-                    </div>
-                    <div class="text-xs text-grey-8">
-                      Fecha: {{ formatDate(expense.pay.pay_date) }}
-                    </div>
-                    <div v-if="expense.pay.financial_transaction?.financial_account?.name" class="text-xs text-grey-7">
-                      {{ expense.pay.financial_transaction.financial_account.name }}
-                    </div>
-                    <div v-if="expense.pay.reference" class="text-xs text-grey-6">
-                      Op: {{ expense.pay.reference }}
-                    </div>
-                  </template>
-                  <template v-else>
-                    <span class="text-xs text-grey-6 italic">Sin pago registrado</span>
-                  </template>
-                </td>
-
-                <!-- Soportes -->
-                <td data-title="Soportes" class="text-center no-print">
-                  <div class="flex items-center justify-center gap-1">
-                    <q-btn
-                      v-if="expense.attachment_url"
-                      flat
-                      dense
-                      round
-                      size="sm"
-                      color="primary"
-                      icon="eva-file-text-outline"
-                      @click="openInvoiceAttachment(expense.attachment_url)"
-                    >
-                      <q-tooltip>Ver factura adjunta</q-tooltip>
-                    </q-btn>
-                    <q-btn
-                      v-if="Number(expense.status) === 3 && (expense.pay || expense.pay_id)"
-                      flat
-                      dense
-                      round
-                      size="sm"
-                      color="positive"
-                      icon="eva-checkmark-circle-2-outline"
-                      @click="openPayDetail(expense)"
-                    >
-                      <q-tooltip>Ver detalle y voucher de pago</q-tooltip>
-                    </q-btn>
-                    <span
-                      v-if="!expense.attachment_url && !(Number(expense.status) === 3 && (expense.pay || expense.pay_id))"
-                      class="text-xs text-grey-5"
-                    >
-                      —
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-
-            <tfoot>
-              <tr class="repexp-footer">
-                <td colspan="4" class="text-bold">
-                  TOTALES DEL PERIODO ({{ visibleExpenses.length }} comprobantes)
-                </td>
-                <td class="text-right text-bold tabular-nums">
-                  {{ formatMoney(totalAmount) }}
-                </td>
-                <td class="text-center text-xs font-semibold">
-                  {{ paidPercentage }}% pagado
-                </td>
-                <td class="tabular-nums">
-                  <div class="text-bold text-green-900">Pagado: {{ formatMoney(totalPaidAmount) }}</div>
-                  <div class="text-xs text-amber-900">Pendiente: {{ formatMoney(totalPendingAmount) }}</div>
-                </td>
-                <td class="no-print"></td>
-              </tr>
-            </tfoot>
-          </table>
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-card flat bordered class="q-pa-sm text-center h-full">
+            <div class="text-h5 text-weight-bold text-primary tabular-nums">
+              {{ paidPercentage }}%
+            </div>
+            <div class="text-caption text-grey-7 q-mb-xs">Nivel de ejecución</div>
+            <q-linear-progress
+              :value="paidPercentage / 100"
+              color="primary"
+              track-color="grey-3"
+              rounded
+              style="height: 6px"
+            />
+          </q-card>
         </div>
       </div>
 
-      <!-- Estadísticas al final de la tabla -->
-      <div class="q-mt-md">
-        <div class="text-subtitle1 text-bold text-gray-900 q-mb-sm flex items-center gap-2">
-          <q-icon name="eva-pie-chart-outline" color="primary" size="1.3rem" />
-          Resumen Ejecutivo y Estadísticas del Periodo
-        </div>
-
-        <!-- KPIs -->
-        <div class="row q-col-gutter-md q-mb-md">
-          <div class="col-12 col-sm-6 col-md-3">
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 h-full">
-              <div class="flex items-center justify-between q-mb-xs">
-                <span class="text-caption text-grey-7 font-semibold uppercase">Total Comprometido</span>
-                <q-icon name="eva-file-text-outline" color="primary" size="1.25rem" />
-              </div>
-              <div class="text-h5 text-bold text-gray-900 tabular-nums">{{ formatMoney(totalAmount) }}</div>
-              <div class="text-caption text-grey-6 mt-1">{{ visibleExpenses.length }} gasto(s) registrado(s)</div>
+      <div class="row q-col-gutter-sm">
+        <div class="col-12 col-md-7">
+          <q-card flat bordered class="q-pa-md h-full">
+            <div class="text-subtitle2 text-grey-8 q-mb-md">
+              Distribución por categoría de servicio
             </div>
-          </div>
-
-          <div class="col-12 col-sm-6 col-md-3">
-            <div class="bg-white rounded-xl border border-green-200 shadow-sm p-4 h-full" style="background: #f6fef9;">
-              <div class="flex items-center justify-between q-mb-xs">
-                <span class="text-caption text-green-800 font-semibold uppercase">Total Pagado</span>
-                <q-icon name="eva-checkmark-circle-2-outline" color="positive" size="1.25rem" />
+            <div v-for="cat in categoryBreakdown" :key="cat.name" class="q-mb-sm">
+              <div class="row items-center q-mb-xs">
+                <div class="col text-weight-medium text-grey-8 text-no-wrap ellipsis">
+                  {{ cat.name }}
+                  <span class="text-caption text-grey-6">({{ cat.count }})</span>
+                </div>
+                <div class="col-auto text-grey-7 text-caption q-ml-sm">{{ cat.share }}%</div>
+                <div
+                  class="col-auto text-grey-9 text-weight-medium q-ml-sm tabular-nums"
+                  style="min-width: 96px; text-align: right"
+                >
+                  {{ formatMoney(cat.total) }}
+                </div>
               </div>
-              <div class="text-h5 text-bold text-green-800 tabular-nums">{{ formatMoney(totalPaidAmount) }}</div>
-              <div class="text-caption text-green-700 mt-1">{{ paidExpenses.length }} gasto(s) cancelado(s)</div>
-            </div>
-          </div>
-
-          <div class="col-12 col-sm-6 col-md-3">
-            <div class="bg-white rounded-xl border border-amber-200 shadow-sm p-4 h-full" style="background: #fffdf5;">
-              <div class="flex items-center justify-between q-mb-xs">
-                <span class="text-caption text-amber-800 font-semibold uppercase">Pendiente por Pagar</span>
-                <q-icon name="eva-clock-outline" color="warning" size="1.25rem" />
-              </div>
-              <div class="text-h5 text-bold text-amber-800 tabular-nums">{{ formatMoney(totalPendingAmount) }}</div>
-              <div class="text-caption text-amber-700 mt-1">{{ pendingExpenses.length }} gasto(s) por pagar</div>
-            </div>
-          </div>
-
-          <div class="col-12 col-sm-6 col-md-3">
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 h-full">
-              <div class="flex items-center justify-between q-mb-xs">
-                <span class="text-caption text-grey-7 font-semibold uppercase">Nivel de Ejecución</span>
-                <q-icon name="eva-trending-up-outline" color="primary" size="1.25rem" />
-              </div>
-              <div class="text-h5 text-bold text-primary tabular-nums">{{ paidPercentage }}%</div>
               <q-linear-progress
-                :value="paidPercentage / 100"
-                color="positive"
+                :value="cat.share / 100"
+                color="primary"
                 track-color="grey-3"
                 rounded
-                size="8px"
-                class="q-mt-sm"
+                style="height: 6px"
               />
-            </div>
-          </div>
-        </div>
-
-        <!-- Desglose por categoría y por estado/tipo -->
-        <div class="row q-col-gutter-md">
-          <div class="col-12 col-md-7">
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 h-full">
-              <div class="text-subtitle2 text-bold text-gray-900 q-mb-sm">
-                Distribución por Categoría de Servicio
-              </div>
-              <div class="space-y-3">
-                <div v-for="cat in categoryBreakdown" :key="cat.name">
-                  <div class="flex items-center justify-between text-sm q-mb-xs">
-                    <div>
-                      <span class="font-semibold text-gray-900">{{ cat.name }}</span>
-                      <span class="text-xs text-grey-6 ml-1">({{ cat.count }})</span>
-                    </div>
-                    <div class="text-right tabular-nums">
-                      <span class="font-bold text-gray-900">{{ formatMoney(cat.total) }}</span>
-                      <span class="text-xs text-grey-6 ml-1">· {{ cat.share }}%</span>
-                    </div>
-                  </div>
-                  <q-linear-progress
-                    :value="cat.share / 100"
-                    color="primary"
-                    track-color="grey-2"
-                    rounded
-                    size="6px"
-                  />
-                  <div class="flex justify-between text-xs text-grey-6 mt-1 tabular-nums">
-                    <span class="text-green-800">Pagado: {{ formatMoney(cat.paid) }}</span>
-                    <span class="text-amber-800">Pendiente: {{ formatMoney(cat.pending) }}</span>
-                  </div>
+              <div class="row q-mt-xs">
+                <div class="col text-caption text-positive tabular-nums">
+                  Pagado: {{ formatMoney(cat.paid) }}
+                </div>
+                <div class="col-auto text-caption text-warning tabular-nums">
+                  Pendiente: {{ formatMoney(cat.pending) }}
                 </div>
               </div>
             </div>
-          </div>
+          </q-card>
+        </div>
 
-          <div class="col-12 col-md-5 flex flex-col gap-4">
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
-              <div class="text-subtitle2 text-bold text-gray-900 q-mb-sm">
-                Resumen por Estado de Pago
-              </div>
-              <div class="space-y-2">
+        <div class="col-12 col-md-5">
+          <div class="row q-col-gutter-sm">
+            <div class="col-12">
+              <q-card flat bordered class="q-pa-md">
+                <div class="text-subtitle2 text-grey-8 q-mb-sm">Resumen por estado de pago</div>
                 <div
                   v-for="st in statusBreakdown"
                   :key="st.label"
-                  class="flex items-center justify-between py-1"
-                  style="border-bottom: 1px dashed #eeeeee;"
+                  class="row items-center q-py-xs"
+                  style="border-bottom: 1px solid #eeeeee"
                 >
-                  <div class="flex items-center gap-2 text-sm text-gray-800">
-                    <span class="w-2.5 h-2.5 rounded-full inline-block" :class="st.dotClass"></span>
-                    <span>{{ st.label }}</span>
-                    <span class="text-xs text-grey-6">({{ st.count }})</span>
+                  <div class="col text-grey-8">
+                    <span
+                      class="inline-block q-mr-sm"
+                      :class="st.dotClass"
+                      style="width: 9px; height: 9px; border-radius: 50%; display: inline-block"
+                    ></span>
+                    {{ st.label }}
+                    <span class="text-caption text-grey-6">({{ st.count }})</span>
                   </div>
-                  <div class="font-semibold text-sm text-gray-900 tabular-nums">
+                  <div class="col-auto text-weight-medium text-grey-9 tabular-nums">
                     {{ formatMoney(st.total) }}
                   </div>
                 </div>
-              </div>
+              </q-card>
             </div>
 
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
-              <div class="text-subtitle2 text-bold text-gray-900 q-mb-sm">
-                Clasificación por Naturaleza del Gasto
-              </div>
-              <div class="space-y-2">
+            <div class="col-12">
+              <q-card flat bordered class="q-pa-md">
+                <div class="text-subtitle2 text-grey-8 q-mb-sm">
+                  Clasificación por naturaleza del gasto
+                </div>
                 <div
                   v-for="tp in typeBreakdown"
                   :key="tp.label"
-                  class="flex items-center justify-between py-1"
-                  style="border-bottom: 1px dashed #eeeeee;"
+                  class="row items-center q-py-xs"
+                  style="border-bottom: 1px solid #eeeeee"
                 >
-                  <div class="text-sm text-gray-800">
-                    {{ tp.label }} <span class="text-xs text-grey-6">({{ tp.count }})</span>
+                  <div class="col text-grey-8">
+                    {{ tp.label }}
+                    <span class="text-caption text-grey-6">({{ tp.count }})</span>
                   </div>
-                  <div class="font-semibold text-sm text-gray-900 tabular-nums">
+                  <div class="col-auto text-weight-medium text-grey-9 tabular-nums">
                     {{ formatMoney(tp.total) }}
                   </div>
                 </div>
-              </div>
+              </q-card>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Firmas (solo impresión) -->
+      <div class="print-only row q-col-gutter-md q-mt-xl">
+        <div class="col-4 text-center">
+          <div class="signature-line"></div>
+          <div class="text-caption">Elaborado por</div>
+        </div>
+        <div class="col-4 text-center">
+          <div class="signature-line"></div>
+          <div class="text-caption">Revisado por</div>
+        </div>
+        <div class="col-4 text-center">
+          <div class="signature-line"></div>
+          <div class="text-caption">Aprobado por</div>
         </div>
       </div>
     </template>
@@ -849,144 +925,144 @@ onMounted(() => {
 </template>
 
 <style lang="scss" scoped>
-.form__inputsR {
-  & :deep(.q-field__inner) {
-    box-shadow: 0px 3px 4px 0px #bfbfbf48;
-    border-radius: 0.5rem;
-    border: 1px solid rgb(223, 223, 223);
-    padding: 0px 0.75rem;
-    background: #ffffff;
+:deep(.form__inputsR .q-field__inner) {
+  background: #ffffff;
+  box-shadow: 0px 3px 4px 0px #bfbfbf48;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(223, 223, 223);
+  padding: 0px 1rem;
+}
+
+@media (max-width: 780px) {
+  :deep(.form__inputsR .q-field__inner) {
+    padding: 0.1rem 1rem;
   }
 }
 
-.repexp-wrapper {
-  width: 100%;
+/* Wrapper: mismo look que q-table flat bordered */
+.table-wrapper {
   overflow-x: auto;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+  background: #ffffff;
 }
 
-.repexp-table {
-  width: 100%;
+.expense-table {
   border-collapse: collapse;
+  width: 100%;
+  min-width: 1120px;
   font-size: 0.8125rem;
+  font-family: inherit;
 }
 
-.repexp-table thead tr {
-  background: $primary;
-  color: #ffffff;
+.expense-table th,
+.expense-table td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 8px 12px;
+  vertical-align: top;
 }
 
-.repexp-table th {
-  padding: 10px 12px;
-  font-weight: 700;
+/* Header: mismo aspecto que q-table thead */
+.expense-table thead th {
+  background: #f5f5f5;
+  color: rgba(0, 0, 0, 0.54);
+  font-weight: 500;
   text-transform: uppercase;
-  font-size: 0.72rem;
   letter-spacing: 0.04em;
+  font-size: 0.7rem;
   text-align: left;
   white-space: nowrap;
 }
 
-.repexp-table th.text-right {
+.expense-table thead th.text-right {
   text-align: right;
 }
 
-.repexp-table th.text-center {
+.expense-table thead th.text-center {
   text-align: center;
 }
 
-.repexp-table tbody tr {
-  border-bottom: 1px solid #eef0f3;
-  background: #ffffff;
-  transition: background-color 0.15s ease;
+.expense-table tbody tr:hover {
+  background: #f5f5f5;
 }
 
-.repexp-table tbody tr:nth-child(even) {
-  background: #fafbfc;
-}
-
-.repexp-table tbody tr:hover {
-  background: #f1f6fb;
-}
-
-.repexp-table td {
+.expense-table tfoot td {
+  background: #fafafa;
+  border-top: 2px solid rgba(0, 0, 0, 0.12);
+  border-bottom: none;
   padding: 10px 12px;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
-.repexp-desc {
+.col-index {
+  width: 44px;
+  min-width: 44px;
+  text-align: center;
+}
+
+.expense-desc {
   max-width: 300px;
   line-height: 1.35;
   word-break: break-word;
 }
 
-.repexp-footer {
-  background: #eef4fb;
-  color: #153e75;
-  border-top: 2px solid #cbd5e1;
-}
-
-.repexp-footer td {
-  padding: 12px;
-  vertical-align: middle;
-}
-
-.repexp-badge {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  font-size: 0.72rem;
-  font-weight: 700;
+.doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--q-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
   white-space: nowrap;
 }
 
-.repexp-badge--paid {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.repexp-badge--approved {
-  background: #dbeafe;
-  color: #1e40af;
-}
-
-.repexp-badge--pending {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.repexp-badge--none {
-  background: #f3f4f6;
-  color: #6b7280;
+.doc-link:hover {
+  text-decoration: underline;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+.print-only {
+  display: none;
+}
+
+.signature-line {
+  border-top: 1px solid #9ca3af;
+  margin: 56px 24px 6px;
+}
+
 @media (max-width: 720px) {
-  .repexp-table thead {
+  .expense-table thead {
     display: none;
   }
 
-  .repexp-table,
-  .repexp-table tbody,
-  .repexp-table tfoot,
-  .repexp-table tr,
-  .repexp-table td {
+  .expense-table,
+  .expense-table tbody,
+  .expense-table tfoot,
+  .expense-table tr,
+  .expense-table td {
     display: block;
     width: 100%;
   }
 
-  .repexp-table tbody tr {
-    padding: 10px 0;
-    border-bottom: 2px solid #e5e7eb;
+  .expense-table {
+    min-width: 0;
   }
 
-  .repexp-table tbody td {
+  .expense-table tbody tr {
+    padding: 8px 0;
+    border-bottom: 2px solid rgba(0, 0, 0, 0.12);
+  }
+
+  .expense-table tbody td {
     padding: 4px 14px;
     text-align: left !important;
   }
 
-  .repexp-table tbody td::before {
+  .expense-table tbody td::before {
     content: attr(data-title);
     display: block;
     font-size: 0.65rem;
@@ -996,7 +1072,11 @@ onMounted(() => {
     margin-bottom: 2px;
   }
 
-  .repexp-desc {
+  .col-index {
+    text-align: left;
+  }
+
+  .expense-desc {
     max-width: 100%;
   }
 }
@@ -1004,6 +1084,36 @@ onMounted(() => {
 @media print {
   .no-print {
     display: none !important;
+  }
+
+  .print-only {
+    display: flex !important;
+  }
+
+  .report-container {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .table-wrapper {
+    border: 1px solid #cccccc;
+    overflow: visible;
+  }
+
+  .expense-table {
+    min-width: 0;
+    font-size: 0.7rem;
+  }
+
+  .expense-table thead th {
+    background: #f0f0f0 !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .expense-table tbody tr {
+    page-break-inside: avoid;
   }
 }
 </style>

@@ -337,7 +337,7 @@ export const useReserveStore = defineStore('Reserve', {
         }
         const token = ApiService.getToken()
         const query = this.filterQuery(filters)
-        const url = import.meta.env.VITE_LARAVEL_API_URL + '/api/bookings/export' + (query ? `?${query}` : '')
+        const url = import.meta.env.VITE_LARAVEL_API_URL + '/api/bookings/export/v2' + (query ? `?${query}` : '')
         fetch(url, { headers: { Authorization: `Bearer ${token}` } })
           .then((res) => {
             if (!res.ok) throw new Error('Error al exportar')
