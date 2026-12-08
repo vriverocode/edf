@@ -20,6 +20,7 @@ class Visit extends Model
         'date',
         'hour',
         'arrived_date',
+        'departed_date',
         'status',
         'airbnb_rent_id',
     ];
@@ -32,6 +33,7 @@ class Visit extends Model
             'Cancelada',
             'Pendiente de llegada',
             'Llegada confirmada.',
+            'Salida confirmada',
         ];
 
         return $statusLabels[$this->status];
@@ -43,6 +45,7 @@ class Visit extends Model
             'negative',
             'warning',
             'primary',
+            'positive',
         ];
 
         return $color[$this->status];

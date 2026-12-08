@@ -5,6 +5,7 @@ import { Notify } from 'quasar'
 import { useUserStore } from '@/services/store/users.store';
 import { useApartmentStore } from '@/services/store/apartment.store';
 import phoneNumberInput from '@/components/layout/phoneNumberInput.vue';
+import userAvailableAreasStep from '@/components/admin/userAvailableAreasStep.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter()
 const userStore = useUserStore()
@@ -76,6 +77,7 @@ const showPassword = ref(false)
 
 const step = ref(0)
 const loading = ref(false)
+const selectedAreas = ref([5, 6])
 const formData = ref({
     name: '',
     username: '',
@@ -118,6 +120,7 @@ watch(() => airbnbFormData.value.quantity, (newVal) => {
 const titleOfSection = [
     'Tipo y asignación',
     'Datos del residente',
+    'Áreas comunes',
     'Registro de Airbnb',
     'Datos de Airbnb',
     'Credenciales de acceso'
@@ -137,11 +140,11 @@ const nextStep = () => {
     if (!validatorStep()) {
         return false
     }
-    if (step.value == 1 && (isFamiliar() || isInquilino())) {
+    if (step.value == 2 && !isAirbnb()) {
         createUser()
         return
     }
-    if (step.value == 3) {
+    if (step.value == 4) {
         createUser()
         return
     }
@@ -184,11 +187,11 @@ const createUser = () => {
     //     payloadForm.append('parentesco', formData.value.parentesco);
     // }
 
-    userStore.createResident(payloadForm)
+    userStore.createResident(payloadForm, selectedAreas.value)
         .then((response) => {
             showNotify('positive', response?.data?.message || 'Residente registrado con éxito')
             loading.value = false
-            step.value = 4
+            step.value = 5
         })
         .catch((response) => {
             console.error(response)
@@ -243,7 +246,7 @@ const validatorStep = () => {
             }
         }
     }
-    if (step.value == 2) {
+    if (step.value == 3) {
         if (!airbnbFormData.value.quantity || airbnbFormData.value.quantity <= 0) {
             showNotify('negative', 'Cantidad de personas es requerido')
             return false
@@ -271,7 +274,7 @@ const validatorStep = () => {
             }
         }
     }
-    if (step.value == 3) {
+    if (step.value == 4) {
         // Validamos que el array no esté vacío si se puso una cantidad
         if (airbnbGuests.value.length === 0 && airbnbFormData.value.quantity > 0) {
             showNotify('negative', 'Debe completar los datos de los huéspedes');
@@ -291,8 +294,8 @@ const validatorStep = () => {
 }
 const autogenerateNameAirbnb = (e) => {
 
-    if (e.id == 'airbnb') {
-        formData.value.username = 'Airbnb' + formData.value.apartment.number.slice(-3) + Math.floor(Math.random() * 10000) + 1;
+    if (e.id == 'airbnb' || (formData.value.type.id == 'airbnb')) {
+        formData.value.username = 'Airbnb' + formData.value.apartment.number.slice(-3) + Math.floor(Math.random() * 999) + 1;
     }
 }
 const generateRandomPassword = () => {
@@ -335,6 +338,12 @@ const showNotify = (type, text) => {
         timeout: 2000
     })
 }
+const assignSameName = (e) => {
+    if (e) {
+        airbnbFormData.value.nameTo = e
+        airbnbGuests.value[0].name = e
+    }
+}
 const myLocale = {
     /* starting with Sunday */
     days: 'Domingo_Lunes_Martes_Miércoles_Jueves_Viernes_Sábado'.split('_'),
@@ -374,10 +383,10 @@ onMounted(() => {
                         </div>
                         <q-select borderless dense class="form__inputsCR mt-2" v-model="formData.type" option-value="id"
                             option-label="title" :options="tipoResidentOptions" behavior="menu"
-                            @update:model-value="autogenerateNameAirbnb">
+                            @update:model-value="autogenerateNameAirbnb" >
                         </q-select>
                     </div>
-                    <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12">
+                    <div class="col-md-6 md:my-0 col-12 q-my-md px-2 md:px-12">
                         <div class="text-subtitle2 text-bold text-black">
                             Departamento
                         </div>
@@ -398,7 +407,8 @@ onMounted(() => {
                         </div> -->
                         <q-select v-else borderless dense class="form__inputsCR mt-2"
                             v-model="formData.apartment" option-value="id" option-label="number"
-                            :options="apartmentsOptions" behavior="menu" :disable="hasSingleApartment" :readonly="hasSingleApartment">
+                            :options="apartmentsOptions" behavior="menu" :disable="hasSingleApartment" :readonly="hasSingleApartment"
+                            @update:model-value="autogenerateNameAirbnb" >
                             <template v-slot:option="scope">
                                 <q-item v-bind="scope.itemProps">
                                     <div class="w-full">
@@ -450,7 +460,7 @@ onMounted(() => {
                             Nombre completo
                         </div>
                         <q-input borderless clearable v-model="formData.name" dense class="form__inputsCR mt-2"
-                            color="primary" :rules="[val => val && val.length > 0 || 'Nombre es requerido']" />
+                            color="primary" :rules="[val => val && val.length > 0 || 'Nombre es requerido']" @update:model-value="assignSameName" />
                     </div>
                     <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12">
                         <div class="text-subtitle2 text-bold text-black">
@@ -498,7 +508,6 @@ onMounted(() => {
                             class="phoneUser"
                             :rules="isInquilino() ? [val => !!val || 'Teléfono es requerido'] : []" />
                     </div>
-
                     <div class="col-12 pb-8 mt-2 md:mt-7 px-2 md:px-12 flex items-center justify-between">
                         <div class="flex items-center" style="width: 50%; box-sizing: border-box;">
                             <q-btn color="grey-9 " style="border-radius: 0.5rem;" @click="step--">
@@ -510,16 +519,38 @@ onMounted(() => {
                         <div class="flex items-center justify-end" style="width: 50%; box-sizing: border-box;">
                             <q-btn color="primary " style="border-radius: 0.5rem;" type="submit" :loading="loading">
                                 <div class="px-8 py-1 ">
-                                    {{ (isFamiliar() || isInquilino()) ? 'Registrar' : 'Siguiente' }}
+                                    Siguiente
                                 </div>
                             </q-btn>
                         </div>
                     </div>
-
                 </div>
             </Transition>
             <Transition name="horizontal">
                 <div class="row w-full" v-if="step == 2">
+                    <div class="col-12 px-2 md:px-12">
+                        <userAvailableAreasStep v-model="selectedAreas" />
+                    </div>
+                    <div class="col-12 pb-8 mt-2 px-2 md:px-12 flex items-center justify-between">
+                        <div class="flex items-center" style="width: 50%; box-sizing: border-box;">
+                            <q-btn color="grey-9 " style="border-radius: 0.5rem;" @click="step--">
+                                <div class="px-8 py-1 ">
+                                    Volver
+                                </div>
+                            </q-btn>
+                        </div>
+                        <div class="flex items-center justify-end" style="width: 50%; box-sizing: border-box;">
+                            <q-btn color="primary " style="border-radius: 0.5rem;" type="submit" :loading="loading">
+                                <div class="px-8 py-1 ">
+                                    {{ isAirbnb() ? 'Siguiente' : 'Registrar' }}
+                                </div>
+                            </q-btn>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+            <Transition name="horizontal">
+                <div class="row w-full" v-if="step == 3">
                     <div class="col-md-6 md:my-0 col-12 my-1 px-2 md:px-12">
                         <div class="text-subtitle2 text-bold text-black">
                             Números de personas
@@ -546,8 +577,9 @@ onMounted(() => {
                                 <q-icon name="eva-calendar-outline" class="cursor-pointer">
                                     <q-popup-proxy cover transition-show="scale" transition-hide="scale">
                                         <q-date v-model="airbnbFormData.init_time" minimal mask="DD/MM/YYYY"
+                                            :locale="myLocale"
                                             :options="(date) => date.replace(/\//g, '-') >= new Date().toISOString().split('T')[0]">
-                                            <div class="row items-center justify-end" :locale="myLocale">
+                                            <div class="row items-center justify-end">
                                                 <q-btn v-close-popup label="OK" color="primary" flat />
                                             </div>
                                         </q-date>
@@ -567,6 +599,7 @@ onMounted(() => {
                                 <q-icon name="eva-calendar-outline" class="cursor-pointer">
                                     <q-popup-proxy cover transition-show="scale" transition-hide="scale">
                                         <q-date v-model="airbnbFormData.end_time" minimal mask="DD/MM/YYYY"
+                                            :locale="myLocale"
                                             :options="(date) => date.replace(/\//g, '-') >= new Date().toISOString().split('T')[0]">
                                             <div class="row items-center justify-end">
                                                 <q-btn v-close-popup label="OK" color="primary" flat />
@@ -598,7 +631,7 @@ onMounted(() => {
                 </div>
             </Transition>
             <Transition name="horizontal">
-                <div class="row w-full" v-if="step == 3">
+                <div class="row w-full" v-if="step == 4">
 
                     <div class="col-12" v-for="(guest, index) in airbnbGuests" :key="index">
                         <div class="text-subtitle1 text-bold text-primary mt-4 mb-2 px-2 md:px-12">
@@ -648,7 +681,7 @@ onMounted(() => {
                 </div>
             </Transition>
             <Transition name="horizontal">
-                <div class="row w-full" v-if="step == 4">
+                <div class="row w-full" v-if="step == 5">
                     <div class="col-12 px-2 md:px-12">
                         <div class="text-center q-my-lg">
                             <q-icon name="eva-checkmark-circle-2-outline" size="64px" color="positive" />

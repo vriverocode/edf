@@ -238,6 +238,15 @@ class UserController extends Controller
                 ]);
             }
 
+            // 2.1 Restringir áreas comunes que podrá reservar (whitelist)
+            $areaIds = $request->input('comun_area_ids');
+            if (! empty($areaIds) && is_array($areaIds)) {
+                $user->availableComunAreas()->sync(
+                    collect($areaIds)->filter()->unique()->values()->all(),
+                    ['created_by' => $request->user()->id]
+                );
+            }
+
             if ($isAirbnb) {
                 $airbnbData = $request->input('airbnb');
 
@@ -347,6 +356,7 @@ class UserController extends Controller
                     'user' => $people->user,
                     'departament' => $people->departament,
                     'active_time' => $people->user?->active_time,
+                    'end_time' => $people->user?->end_time,
                     // 'parentesco' => $people->user?->parentesco,
                 ];
             });
@@ -392,6 +402,8 @@ class UserController extends Controller
                 Rule::unique('users', 'username')->ignore($userId)->whereNull('deleted_at'),
             ],
             'idApartament' => ['required', 'integer', 'exists:departaments,id'],
+            'comun_area_ids' => ['nullable', 'array'],
+            'comun_area_ids.*' => ['integer', 'exists:comun_areas,id'],
         ];
 
         if (($inputs['type'] ?? '') === 'airbnb') {

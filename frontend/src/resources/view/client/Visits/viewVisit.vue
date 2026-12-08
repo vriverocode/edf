@@ -148,6 +148,12 @@ const reloadVisit = () => {
                 <span class="text-gray-900 font-semibold">{{ moment(visit.arrived_date).format('DD/MM/YYYY HH:mm') }}</span>
               </div>
 
+              <!-- Fecha de salida confirmada -->
+              <div class="flex justify-between items-center pb-2" v-if="visit.departed_date" style="border-bottom: 1px solid rgba(211, 211, 211, 0.534);">
+                <span class="text-gray-600 font-medium">Salida confirmada</span>
+                <span class="text-gray-900 font-semibold">{{ moment(visit.departed_date).format('DD/MM/YYYY HH:mm') }}</span>
+              </div>
+
             </div>
           </div>
           

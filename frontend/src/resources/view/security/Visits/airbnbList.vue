@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useVisitStore } from '@/services/store/visits.store'
 import moment from 'moment'
 import AirbnbGuestsModal from './components/AirbnbGuestsModal.vue'
@@ -11,6 +12,7 @@ moment.locale('es', {
 })
 
 const visitStore = useVisitStore()
+const router = useRouter()
 const ready = ref(false)
 const rents = ref([])
 const selectedRent = ref(null)
@@ -37,6 +39,12 @@ const getAirbnbRents = () => {
         .then((response) => {
             if (response.code !== 200) throw response
             rents.value = response.data || []
+            if (selectedRent.value?.id) {
+                const refreshed = rents.value.find((r) => r.id === selectedRent.value.id)
+                if (refreshed) {
+                    selectedRent.value = refreshed
+                }
+            }
             setTimeout(() => {
                 ready.value = true
             }, 600)
@@ -76,6 +84,10 @@ const openGuestsModal = (rent) => {
     isGuestsModalOpen.value = true
 }
 
+const goToDetail = (rent) => {
+    router.push({ name: 'airbnbDetail', params: { id: rent.id } })
+}
+
 onMounted(() => {
     loadFilterOptions()
     getAirbnbRents()
@@ -93,8 +105,10 @@ onMounted(() => {
                 <template v-if="rents.length > 0">
                     <div class="mt-4 md:mt-8 pb-20" style="height: 92%; overflow: auto">
                         <div class="px-4 md:mx-24 md:px-12">
-                            <div v-for="rent in rents" :key="rent.id" class="my-3 listVisit-container"
-                                style="border-radius: 12px !important; position: relative;">
+                            <div v-for="rent in rents" :key="rent.id"
+                                class="my-5 listVisit-container cursor-pointer"
+                                style="border-radius: 12px !important; position: relative; overflow: hidden;"
+                                @click="goToDetail(rent)">
                                 <div class="md:pt-3 md:pb-2 pt-1 visitListContainer">
                                     <div class="flex items-center justify-between px-2 md:px-5 pb-2">
                                         <div class="flex items-center">
@@ -163,7 +177,7 @@ onMounted(() => {
                                                         </g>
                                                     </svg>
                                                     <div class="q-pt-xs">
-                                                        Apt. #{{ rent.departament?.number || 'N/A' }}
+                                                        {{ rent.departament?.number?.toUpperCase() || 'N/A' }}
                                                         <template v-if="rent.quantity">· {{ rent.quantity }}
                                                             huesped(es)</template>
                                                     </div>
@@ -175,7 +189,7 @@ onMounted(() => {
                                     <div
                                         class="flex justify-end items-center py-2 pr-2 md:pt-3 md:pb-1 md:pr-2 border-top-light">
                                         <q-btn color="primary" unelevated size="0.85rem" style="border-radius: 0.5rem;"
-                                            no-caps @click="openGuestsModal(rent)">
+                                            no-caps @click.stop="openGuestsModal(rent)">
                                             Ver huespedes
                                         </q-btn>
                                     </div>

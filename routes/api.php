@@ -317,6 +317,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/visits/search', [VisitController::class, 'getVisitsForSecurity']);
             Route::get('/visits/filter-options', [VisitController::class, 'getVisitFilterOptionsForSecurity']);
             Route::post('/visits/arrived/{id}', [VisitController::class, 'markVisitArrived']);
+            Route::post('/visits/departed/{id}', [VisitController::class, 'markVisitDeparted']);
         });
 
         // Control de invitados de reservas (lista de invitados)
@@ -328,6 +329,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::middleware('role:trabajador')->group(function () {
             Route::get('/airbnb', [VisitController::class, 'getAirbnbForSecurity']);
             Route::get('/airbnb/filter-options', [VisitController::class, 'getAirbnbFilterOptionsForSecurity']);
+            Route::get('/airbnb/{id}', [VisitController::class, 'getAirbnbDetail'])->whereNumber('id');
             Route::get('/bookings', [BookingController::class, 'getBookingsForSecurity']);
             Route::post('/bookings/cancel-maintenance/{id}', [BookingController::class, 'cancelBookingForMaintenance']);
             Route::post('/bookings/complete/{id}', [BookingController::class, 'completeBooking']);

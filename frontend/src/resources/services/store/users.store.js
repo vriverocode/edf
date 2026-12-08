@@ -87,10 +87,15 @@ export const useUserStore = defineStore('User', {
           })
       })
     },
-    async createResident(data) {
+    async createResident(data, comunAreaIds = []) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
+        }
+        if (data instanceof FormData && Array.isArray(comunAreaIds)) {
+          comunAreaIds.forEach((areaId, index) => {
+            if (areaId) data.append(`comun_area_ids[${index}]`, areaId)
+          })
         }
         ApiService.setHeader()
         ApiService.post('/api/users/temporary-or-resident', data)

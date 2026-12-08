@@ -1604,9 +1604,21 @@ const routes = [
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
-          pagTitle: 'Control de visitas',
+          pagTitle: 'Control de Airbnb',
           roles: ['trabajador'],
           depth: 2,
+        },
+      },
+      {
+        path: '/security/airbnb/:id',
+        component: () => import('@/view/security/Visits/airbnbDetail.vue'),
+        name: 'airbnbDetail',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'Bienvenido',
+          pagTitle: 'Detalle de Airbnb',
+          roles: ['trabajador'],
+          depth: 3,
         },
       },
       {

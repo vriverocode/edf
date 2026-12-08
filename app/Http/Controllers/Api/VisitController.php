@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AirbnbRent;
+use App\Models\Booking;
 use App\Models\Departament;
 use App\Models\PeoplesXDepartaments;
 use App\Models\Rol;
@@ -261,6 +262,9 @@ class VisitController extends Controller
             })
             ->when(count($statusFilters) > 0, function ($query) use ($statusFilters) {
                 $query->whereIn('status', $statusFilters);
+            }, function ($query) {
+                // Sin filtro explícito: solo reservas pendientes de llegada
+                $query->where('status', 1);
             })
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($subQuery) use ($search) {
@@ -278,10 +282,40 @@ class VisitController extends Controller
             ->orderBy('init_day', 'asc')
             ->orderBy('created_at', 'desc')
             ->where('status', '!=', 4)
-            ->where('status', '!=', 5)
             ->get();
 
         return $this->returnSuccess(200, $visits);
+    }
+
+    public function getAirbnbDetail(int $id)
+    {
+        $rent = AirbnbRent::with([
+            'departament.owner',
+            'departament',
+            'user',
+            'creator',
+            'guest' => function ($query) {
+                $query->orderBy('date', 'asc')->orderBy('hour', 'asc');
+            },
+        ])->find($id);
+
+        if (! $rent) {
+            return $this->returnFail(404, 'Reserva Airbnb no encontrada');
+        }
+
+        $bookings = Booking::with('comunArea')
+            ->where('user_id', $rent->assing_to)
+            ->where('departament_id', $rent->departament_id)
+            ->whereDate('date', '>=', $rent->init_day)
+            ->whereDate('date', '<=', $rent->end_date)
+            ->where('status', '>', 0)
+            ->orderBy('date', 'desc')
+            ->orderBy('time_from', 'asc')
+            ->get();
+
+        $rent->setAttribute('bookings', $bookings);
+
+        return $this->returnSuccess(200, $rent);
     }
 
     public function getVisitFilterOptionsByUser(Request $request)
@@ -352,7 +386,8 @@ class VisitController extends Controller
             'statuses' => [
                 ['label' => 'Cancelada', 'value' => 0],
                 ['label' => 'Pendiente de llegada', 'value' => 1],
-                ['label' => 'Completada', 'value' => 2],
+                ['label' => 'Confirmada (en estancia)', 'value' => 2],
+                ['label' => 'Salida confirmada', 'value' => 3],
             ],
             'apartments' => $apartments,
         ]);
@@ -383,6 +418,7 @@ class VisitController extends Controller
                 'status' => $visit->status,
                 'status_label' => $visit->status_label,
                 'status_color' => $visit->status_color,
+                'arrived_date' => $visit->arrived_date,
             ]);
         }
 
@@ -402,6 +438,60 @@ class VisitController extends Controller
             'status' => $visit->status,
             'status_label' => $visit->status_label,
             'status_color' => $visit->status_color,
+            'arrived_date' => $visit->arrived_date,
+        ]);
+    }
+
+    /**
+     * Marca una visita como salida confirmada (status = 3).
+     * Restringido por middleware `role:trabajador`.
+     */
+    public function markVisitDeparted(Request $request, int $id)
+    {
+        $visit = Visit::find($id);
+        if (! $visit) {
+            return $this->returnFail(404, 'Visita no encontrada');
+        }
+
+        $airbnbValidation = $this->validateAirbnbVisitForArrival($visit);
+        if (! $airbnbValidation['valid']) {
+            return $this->returnFail(400, $airbnbValidation['message']);
+        }
+
+        if ((int) $visit->status === 3) {
+            $this->syncAirbnbRentStatusIfDeparted($visit);
+
+            return $this->returnSuccess(200, [
+                'message' => 'La visita ya está marcada como salida',
+                'id' => $visit->id,
+                'status' => $visit->status,
+                'status_label' => $visit->status_label,
+                'status_color' => $visit->status_color,
+                'departed_date' => $visit->departed_date,
+            ]);
+        }
+
+        if ((int) $visit->status !== 2) {
+            return $this->returnFail(400, 'La visita debe estar marcada como llegada antes de confirmar la salida');
+        }
+
+        try {
+            $visit->status = 3;
+            $visit->departed_date = date('Y-m-d H:i:s');
+            $visit->save();
+            $this->syncAirbnbRentStatusIfDeparted($visit);
+            $this->sendVisitDepartedNotification($visit);
+        } catch (Exception $e) {
+            return $this->returnFail(500, $e->getMessage());
+        }
+
+        return $this->returnSuccess(200, [
+            'message' => 'Salida confirmada',
+            'id' => $visit->id,
+            'status' => $visit->status,
+            'status_label' => $visit->status_label,
+            'status_color' => $visit->status_color,
+            'departed_date' => $visit->departed_date,
         ]);
     }
 
@@ -444,6 +534,59 @@ class VisitController extends Controller
 
         if ($pendingGuests === 0) {
             $airbnbRent->update(['status' => 2]);
+        }
+    }
+
+    private function syncAirbnbRentStatusIfDeparted(Visit $visit): void
+    {
+        if (! $visit->airbnb_rent_id) {
+            return;
+        }
+
+        $airbnbRent = AirbnbRent::find($visit->airbnb_rent_id);
+        if (! $airbnbRent) {
+            return;
+        }
+
+        $remainingGuests = Visit::where('airbnb_rent_id', $visit->airbnb_rent_id)
+            ->whereIn('status', [1, 2])
+            ->count();
+
+        if ($remainingGuests === 0) {
+            $airbnbRent->update(['status' => 3]);
+        }
+    }
+
+    private function sendVisitDepartedNotification(Visit $visit): void
+    {
+        $visit->loadMissing('departament.owner');
+
+        $recipient = null;
+        if (! empty($visit->created_by)) {
+            $recipient = User::find($visit->created_by);
+        }
+
+        if (! $recipient) {
+            $recipient = $visit->departament?->owner;
+        }
+
+        if (! $recipient) {
+            return;
+        }
+
+        try {
+            $recipient->notify(new RealtimeNotification(
+                title: 'Salida confirmada',
+                message: 'Se registró la salida de '.$visit->fullname.' de la unidad '.($visit->departament?->number ?? '-'),
+                url: '/client/visits/view/'.$visit->id,
+                meta: [
+                    'visit_id' => $visit->id,
+                    'departament_id' => $visit->departament_id,
+                    'status' => (int) $visit->status,
+                ]
+            ));
+        } catch (\Throwable $e) {
+            // Silenciar errores de notificación para no romper el flujo
         }
     }
 
@@ -508,6 +651,7 @@ class VisitController extends Controller
             'status_label' => $visit->status_label,
             'status_color' => $visit->status_color,
             'arrived_date' => $visit->arrived_date,
+            'departed_date' => $visit->departed_date,
             'airbnb' => $visit->airbnb,
         ];
 
@@ -600,6 +744,7 @@ class VisitController extends Controller
             ['label' => 'Cancelada', 'value' => 0],
             ['label' => 'Pendiente de llegada', 'value' => 1],
             ['label' => 'Llegada confirmada', 'value' => 2],
+            ['label' => 'Salida confirmada', 'value' => 3],
         ];
     }
 }

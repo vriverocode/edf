@@ -21,7 +21,7 @@ class AirbnbRent extends Model
             'Cancelada',
             'Pendiente',
             'Confirmada',
-            'Terminada',
+            'Salida confirmada',
             'Eliminada',
         ];
 
@@ -34,6 +34,8 @@ class AirbnbRent extends Model
             'negative',
             'warning',
             'primary',
+            'positive',
+            'negative',
         ];
 
         return $color[$this->status];

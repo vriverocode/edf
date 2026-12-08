@@ -126,6 +126,26 @@ export const useVisitStore = defineStore('Visit', {
           })
       })
     },
+    async getAirbnbDetail(id) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) {
+          throw ''
+        }
+        ApiService.setHeader()
+        ApiService.get(`/api/security/airbnb/${id}`)
+          .then(({ data }) => {
+            if (data.code != 200) throw data
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            console.error(response)
+            if (response?.data?.code == 403) {
+              reject(response.data)
+            }
+            reject(response?.data?.error || 'Error al obtener el detalle de Airbnb')
+          })
+      })
+    },
     async getVisitFilterOptionsByUser() {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) throw ''
@@ -175,6 +195,26 @@ export const useVisitStore = defineStore('Visit', {
         }
         ApiService.setHeader()
         ApiService.post(`/api/security/visits/arrived/${id}`)
+          .then(({ data }) => {
+            if (data.code != 200) throw data
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            console.error(response)
+            if (response?.data?.code == 403) {
+              reject(response.data)
+            }
+            reject(response?.data?.error || 'Error al actualizar visita')
+          })
+      })
+    },
+    async markVisitDeparted(id) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) {
+          throw ''
+        }
+        ApiService.setHeader()
+        ApiService.post(`/api/security/visits/departed/${id}`)
           .then(({ data }) => {
             if (data.code != 200) throw data
             resolve(data)

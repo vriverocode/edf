@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import moment from 'moment'
 import { Dialog, Notify } from 'quasar'
 import { useVisitStore } from '@/services/store/visits.store'
@@ -15,7 +15,16 @@ const visitStore = useVisitStore()
 const loadingGuestId = ref(null)
 const mediaUrl = import.meta.env.VITE_LARAVEL_MEDIA_URL
 
-const guests = computed(() => props.rent?.guest || [])
+const localGuests = ref([])
+watch(
+  () => props.rent,
+  (newRent) => {
+    localGuests.value = (newRent?.guest || []).map((g) => ({ ...g }))
+  },
+  { immediate: true, deep: true },
+)
+
+const guests = computed(() => localGuests.value)
 
 const photoModal = ref(false)
 const selectedGuestPhoto = ref(null)
@@ -60,6 +69,42 @@ const hasGuestPhoto = (guest) => {
 }
 
 
+const markGuestDeparted = (guest) => {
+  Dialog.create({
+    title: 'Confirmar salida',
+    message: `¿Marcar a ${guest.fullname} como salida confirmada?`,
+    cancel: true,
+    persistent: true,
+  }).onOk(() => {
+    loadingGuestId.value = guest.id
+    visitStore
+      .markVisitDeparted(guest.id)
+      .then((response) => {
+        if (response.code !== 200) throw response
+        const data = response.data || {}
+        const idx = localGuests.value.findIndex((g) => g.id === guest.id)
+        if (idx !== -1) {
+          localGuests.value[idx] = {
+            ...localGuests.value[idx],
+            status: data.status ?? 3,
+            status_label: data.status_label ?? 'Salida confirmada',
+            status_color: data.status_color ?? 'positive',
+            departed_date: data.departed_date ?? moment().format('YYYY-MM-DD HH:mm:ss'),
+          }
+        }
+        showNotify('positive', data.message || response.message || 'Salida confirmada')
+        emit('updated')
+      })
+      .catch((err) => {
+        const msg = err?.error || err?.message || 'No se pudo actualizar la visita'
+        showNotify('negative', msg)
+      })
+      .finally(() => {
+        loadingGuestId.value = null
+      })
+  })
+}
+
 const markGuestArrived = (guest) => {
   Dialog.create({
     title: 'Confirmar llegada',
@@ -72,9 +117,20 @@ const markGuestArrived = (guest) => {
       .markVisitArrived(guest.id)
       .then((response) => {
         if (response.code !== 200) throw response
-        showNotify('primary', response.message || 'Llegada confirmada')
+        const data = response.data || {}
+        const idx = localGuests.value.findIndex((g) => g.id === guest.id)
+        if (idx !== -1) {
+          localGuests.value[idx] = {
+            ...localGuests.value[idx],
+            status: data.status ?? 2,
+            status_label: data.status_label ?? 'Confirmado',
+            status_color: data.status_color ?? 'positive',
+            arrived_date: data.arrived_date ?? localGuests.value[idx].arrived_date ?? moment().format('YYYY-MM-DD HH:mm:ss'),
+          }
+        }
+        showNotify('primary', data.message || response.message || 'Llegada confirmada')
         emit('updated')
-        closeModal()
+        // closeModal()
       })
       .catch((err) => {
         const msg = err?.error || err?.message || 'No se pudo actualizar la visita'
@@ -127,6 +183,9 @@ const markGuestArrived = (guest) => {
                     <div class="text-caption text-grey-7" v-if="guest.arrived_date">
                       Llegada: {{ moment(guest.arrived_date).format('DD/MM/YYYY hh:mm A') }}
                     </div>
+                    <div class="text-caption text-grey-7" v-if="guest.departed_date">
+                      Salida: {{ moment(guest.departed_date).format('DD/MM/YYYY hh:mm A') }}
+                    </div>
                   </div>
                 </div>
                 <div class="mt-1 text-primary font-bold cursor-pointer" style="text-decoration: underline; transform: translateX(0.2rem);" @click="openPhotoModal(guest)">
@@ -135,9 +194,18 @@ const markGuestArrived = (guest) => {
               </div>
 
               <div class="row items-end">
-                <q-btn color="primary" unelevated no-caps size="sm" :loading="loadingGuestId === guest.id"
-                  :disable="loadingGuestId !== null || Number(guest.status) === 2" @click="markGuestArrived(guest)">
-                  {{ Number(guest.status) === 2 ? 'Confirmado' : 'Marcar llegado' }}
+                <q-btn v-if="Number(guest.status) === 1" color="primary" unelevated no-caps size="sm"
+                  :loading="loadingGuestId === guest.id" :disable="loadingGuestId !== null"
+                  @click="markGuestArrived(guest)">
+                  Marcar llegado
+                </q-btn>
+                <q-btn v-else-if="Number(guest.status) === 2" color="positive" unelevated no-caps size="sm"
+                  :loading="loadingGuestId === guest.id" :disable="loadingGuestId !== null"
+                  @click="markGuestDeparted(guest)">
+                  Marcar salida
+                </q-btn>
+                <q-btn v-else-if="Number(guest.status) === 3" color="grey-6" unelevated no-caps size="sm" disable>
+                  Salida confirmada
                 </q-btn>
               </div>
               <q-badge :color="guest.status_color" class="text-weight-medium badge__status_modal py-1 pl-8 pr-2">

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useUserStore } from '@/services/store/users.store';
 import { useQuasar, Notify } from 'quasar';
 import iconsApp from '@/assets/icons/index'
+import moment from 'moment';
 import userAvailableAreasStep from '@/components/admin/userAvailableAreasStep.vue';
 
 const $q = useQuasar()
@@ -54,6 +55,7 @@ const getUsers = () => {
         .then((response) => {
             if (response.code !== 200) throw response
             residents.value = response.data;
+            console.log(residents.value)
             setTimeout(() => {
                 ready.value = true;
             }, 1000);
@@ -126,6 +128,10 @@ onMounted(() => {
                                             <div class="text-caption text-grey-6 ml-1">
                                                 ({{ item.type_label || item.user?.rol?.name }})
                                             </div>
+                                        </div>
+                                        <div v-if="item.type_label.toLowerCase() == 'airbnb'" class="flex text-body2 text-grey-6 mt-1">
+                                            <div class="text-body2 text-grey-6 mr-1">Desde {{ moment(item.active_time).format('DD-MM-YYYY') }}</div> -
+                                            <div class="text-body2 text-grey-6 ml-1">Hasta {{ moment(item.end_time).format('DD-MM-YYYY') }}</div>
                                         </div>
                                     </div>
                                 </div>

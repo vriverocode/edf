@@ -104,6 +104,30 @@ const confirmArrived = (visit) => {
   })
 }
 
+const confirmDeparted = (visit) => {
+  Dialog.create({
+    title: 'Confirmar salida',
+    message: `¿Marcar a ${visit.fullname} como salida confirmada?`,
+    cancel: true,
+    persistent: true
+  }).onOk(() => {
+    loadingId.value = visit.id
+    visitStore.markVisitDeparted(visit.id)
+      .then((response) => {
+        if (response.code !== 200) throw response
+        showNotify('primary', response.message || 'Salida confirmada')
+        getVisits()
+      })
+      .catch((err) => {
+        const msg = err?.error || err?.message || 'No se pudo actualizar la visita'
+        showNotify('negative', msg)
+      })
+      .finally(() => {
+        loadingId.value = null
+      })
+  })
+}
+
 onMounted(() => {
   const statusParam = route.query.status
   if (statusParam) {
@@ -133,8 +157,8 @@ onMounted(() => {
         <template v-if="visits.length > 0">
           <div class="mt-4 md:mt-8" style="height: 92%; overflow: auto">
             <div class="px-4 md:mx-24 md:px-12">
-              <div v-for="visit in visits" :key="visit.id" class="my-3 md:my-5 listVisit-container"
-                style="border-radius: 12px!important; position: relative;">
+              <div v-for="visit in visits" :key="visit.id" class="my-18 md:my-5 listVisit-container"
+                style="border-radius: 12px!important; position: relative; overflow: hidden;">
                 <div class="md:py-3 pt-1 visitListContainer flex items-center justify-between">
                   <div class="flex items-center pb-2 pl-2 md:pl-5">
                     <div
@@ -158,6 +182,12 @@ onMounted(() => {
                           #{{ visit.departament?.number || 'Apt. N/A' }} - {{ formatDate(visit.date) }}
                           <template v-if="visit.hour">· {{ visit.hour }}</template>
                         </div>
+                        <div class="text-caption text-grey-6 pt-1" v-if="visit.arrived_date">
+                          Llegada: {{ moment(visit.arrived_date).format('DD/MM/YYYY HH:mm') }}
+                        </div>
+                        <div class="text-caption text-grey-6 pt-1" v-if="visit.departed_date">
+                          Salida: {{ moment(visit.departed_date).format('DD/MM/YYYY HH:mm') }}
+                        </div>
                       </div>
 
                     </div>
@@ -172,9 +202,19 @@ onMounted(() => {
                     </div>
 
                     <div class="flex items-center">
-                      <q-btn color="primary" unelevated size="0.85rem" style="border-radius: 0.5rem;" no-caps
-                        :loading="loadingId === visit.id" :disable="loadingId !== null" @click="confirmArrived(visit)">
+                      <q-btn v-if="Number(visit.status) === 1" color="primary" unelevated size="0.85rem"
+                        style="border-radius: 0.5rem;" no-caps :loading="loadingId === visit.id"
+                        :disable="loadingId !== null" @click="confirmArrived(visit)">
                         Marcar llegado
+                      </q-btn>
+                      <q-btn v-else-if="Number(visit.status) === 2" color="positive" unelevated size="0.85rem"
+                        style="border-radius: 0.5rem;" no-caps :loading="loadingId === visit.id"
+                        :disable="loadingId !== null" @click="confirmDeparted(visit)">
+                        Marcar salida
+                      </q-btn>
+                      <q-btn v-else-if="Number(visit.status) === 3" color="grey-6" unelevated size="0.85rem"
+                        style="border-radius: 0.5rem;" no-caps disable>
+                        Salida confirmada
                       </q-btn>
                     </div>
                   </div>
@@ -242,6 +282,7 @@ onMounted(() => {
   border-bottom-right-radius: 45px;
   height: 30px;
   border-top-right-radius: 45px;
+  
 }
 
 .listVisit-container {
