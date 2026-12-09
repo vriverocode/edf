@@ -923,7 +923,10 @@ class UserController extends Controller
             ->update(['status' => Booking::STATUS_CANCELLED]);
 
         if ($user->rol_id == 5) {
-            AirbnbRent::where('assing_to', $user->id)->update(['status' => 4]);
+            AirbnbRent::where('assing_to', $user->id)->get()->each(function (AirbnbRent $rent) {
+                $rent->update(['status' => 4]);
+                $rent->delete();
+            });
         }
 
         // Liberar cuotas pendientes asignadas a este usuario y actualizar departamentos
