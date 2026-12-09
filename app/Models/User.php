@@ -97,6 +97,7 @@ class User extends Authenticatable
     {
         return $this->hasMany(Departament::class);
     }
+
     public function unitsWithoutTest()
     {
         return $this->hasMany(Departament::class)->where('is_for_test', 0);
@@ -109,8 +110,7 @@ class User extends Authenticatable
 
     public function departments()
     {
-        return $this->hasMany(PeoplesXDepartaments::class)->withPivot('created_by') // Declarar el campo extra
-            ->withTimestamps();
+        return $this->hasMany(PeoplesXDepartaments::class, 'user_id', 'id');
     }
 
     public function departmentsOwner()
@@ -152,6 +152,11 @@ class User extends Authenticatable
     public function airbnbDepartment()
     {
         return $this->hasOne(PeoplesXDepartaments::class, 'user_id', 'id')->where('type', 5); // 5 corresponds to Rol::AIRBNB
+    }
+
+    public function airbnbRents()
+    {
+        return $this->hasMany(AirbnbRent::class, 'assing_to');
     }
 
     public function availableComunAreas(): BelongsToMany

@@ -66,13 +66,14 @@ export const useUserStore = defineStore('User', {
           })
       })
     },
-    async getResidents() {
+    async getResidents(type = null) {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {
           throw ''
         }
         ApiService.setHeader()
-        ApiService.get('/api/users/get-resident')
+        const query = type ? `?type=${encodeURIComponent(type)}` : ''
+        ApiService.get('/api/users/get-resident' + query)
           .then(({ data }) => {
             if (data.code != 200) throw data
 
@@ -144,6 +145,23 @@ export const useUserStore = defineStore('User', {
           .catch(({ response }) => {
             console.error(response)
             reject(response?.data?.error || 'Error al obtener el usuario')
+          })
+      })
+    },
+    async getResidentDetail(id) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) {
+          throw ''
+        }
+        ApiService.setHeader()
+        ApiService.get('/api/users/resident/' + id + '/detail')
+          .then(({ data }) => {
+            if (data.code != 200) throw data
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            console.error(response)
+            reject(response?.data?.error || 'Error al obtener el residente')
           })
       })
     },

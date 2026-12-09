@@ -118,6 +118,72 @@ class DepartamentController extends Controller
         return $this->returnSuccess(200, $apartments);
     }
 
+    public function getApartmentPeople($id)
+    {
+        $apartment = Departament::find($id);
+
+        if (! $apartment) {
+            return $this->returnFail(404, 'Departamento no encontrado');
+        }
+
+        $labels = [
+            Rol::PROPIETARIO => 'Propietario',
+            Rol::INQUILINO => 'Inquilino',
+            Rol::FAMILIAR => 'Familiar',
+            Rol::AIRBNB => 'Airbnb',
+        ];
+
+        $people = PeoplesXDepartaments::query()
+            ->with(['user' => function ($query) {
+                $query->withTrashed()->select(
+                    'id',
+                    'name',
+                    'email',
+                    'phone',
+                    'status',
+                    'rol_id',
+                    'active_time',
+                    'end_time',
+                    'parentesco',
+                    'created_at',
+                    'deleted_at'
+                );
+            }])
+            ->where('departament_id', $id)
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(function (PeoplesXDepartaments $pivot) use ($labels) {
+                $user = $pivot->user;
+
+                return [
+                    'id' => $pivot->id,
+                    'type' => (int) $pivot->type,
+                    'type_label' => $labels[(int) $pivot->type] ?? 'Residente',
+                    'assigned_at' => $pivot->created_at,
+                    'user' => $user ? [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'phone' => $user->phone,
+                        'status' => (int) $user->status,
+                        'status_label' => $user->status_label,
+                        'rol_id' => (int) $user->rol_id,
+                        'active_time' => $user->active_time,
+                        'end_time' => $user->end_time,
+                        'parentesco' => $user->parentesco,
+                        'created_at' => $user->created_at,
+                        'deleted_at' => $user->deleted_at,
+                    ] : null,
+                ];
+            });
+
+        return $this->returnSuccess(200, [
+            'rent_type' => (int) $apartment->rent_type,
+            'rent_type_label' => $apartment->rent_type_label,
+            'people' => $people,
+        ]);
+    }
+
     public function assingApartment(Request $request)
     {
         $authUser = $request->user();

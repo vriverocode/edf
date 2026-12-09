@@ -41,6 +41,23 @@ export const useApartmentStore = defineStore('Apartment', {
           })
       })
     },
+    async getApartmentPeople(id) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) {
+          throw ''
+        }
+        ApiService.setHeader()
+        ApiService.get(`/api/apartments/${id}/people`)
+          .then(({ data }) => {
+            if (data.code != 200) throw data
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            console.error(response)
+            reject(response?.data?.error || 'Error al cargar los ocupantes')
+          })
+      })
+    },
     async getApartmentByUser() {
       return await new Promise((resolve, reject) => {
         if (!ApiService.getToken()) {

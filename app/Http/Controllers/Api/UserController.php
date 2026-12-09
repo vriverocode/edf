@@ -13,6 +13,7 @@ use App\Models\Rol;
 use App\Models\User;
 use App\Models\Visit;
 use App\Notifications\RealtimeNotification;
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -53,18 +54,103 @@ class UserController extends Controller
      */
     public function show(int $id)
     {
-        $user = User::with([
-            'rol',
-            'units',
-            'availableComunAreas',
-            'apartaments',
-        ])->find($id);
+        $user = $this->loadUserDetail($id);
 
         if (! $user) {
             return $this->returnFail(404, 'Usuario no encontrado');
         }
 
         return $this->returnSuccess(200, $user);
+    }
+
+    public function getResidentDetail(Request $request, int $id)
+    {
+        $user = $this->loadUserDetail($id);
+
+        if (! $user) {
+            return $this->returnFail(404, 'Residente no encontrado');
+        }
+
+        if (! $this->canAccessResident($request->user(), $user)) {
+            return $this->returnFail(403, 'No autorizado para ver este residente');
+        }
+
+        return $this->returnSuccess(200, $user);
+    }
+
+    private function loadUserDetail(int $id): ?User
+    {
+        $user = User::with([
+            'rol',
+            'units',
+            'availableComunAreas',
+            'apartaments',
+            'departments.departament.owner',
+            'airbnbRents' => function ($query) {
+                $query->with([
+                    'departament.owner',
+                    'departament',
+                    'creator',
+                    'guest' => function ($guestQuery) {
+                        $guestQuery->orderBy('date', 'asc')->orderBy('hour', 'asc');
+                    },
+                ])->orderByDesc('init_day');
+            },
+        ])->find($id);
+
+        if (! $user) {
+            return null;
+        }
+
+        if ((int) $user->rol_id === Rol::AIRBNB && $user->airbnbRents->isNotEmpty()) {
+            foreach ($user->airbnbRents as $rent) {
+                $rent->setAttribute('guest_count', $rent->guest->count());
+
+                if ($rent->init_day && $rent->end_date) {
+                    $start = Carbon::parse($rent->init_day)->startOfDay();
+                    $end = Carbon::parse($rent->end_date)->startOfDay();
+
+                    $rent->setAttribute('duration_days', (int) $start->diffInDays($end) + 1);
+                }
+
+                $rent->setAttribute('bookings', Booking::with('comunArea', 'pay')
+                    ->where('user_id', $rent->assing_to)
+                    ->where('departament_id', $rent->departament_id)
+                    ->whereDate('date', '>=', $rent->init_day)
+                    ->whereDate('date', '<=', $rent->end_date)
+                    ->where('status', '>', 0)
+                    ->orderBy('date', 'desc')
+                    ->orderBy('time_from', 'asc')
+                    ->get());
+            }
+        } else {
+            $user->setAttribute('bookings', Booking::with('comunArea', 'pay')
+                ->where('user_id', $user->id)
+                ->orderBy('date', 'desc')
+                ->orderBy('time_from', 'asc')
+                ->get());
+        }
+
+        return $user;
+    }
+
+    private function canAccessResident(User $authUser, User $resident): bool
+    {
+        if (in_array($authUser->rol_id, [Rol::ADMIN, Rol::SUPER_ADMIN], true)) {
+            return true;
+        }
+
+        if ((int) $authUser->id === (int) $resident->id) {
+            return true;
+        }
+
+        return PeoplesXDepartaments::where('user_id', $resident->id)
+            ->where(function ($query) use ($authUser) {
+                $query->whereHas('departament', function ($subQuery) use ($authUser) {
+                    $subQuery->where('user_id', $authUser->id);
+                })->orWhere('created_by', $authUser->id);
+            })
+            ->exists();
     }
 
     public function store(Request $request)
@@ -330,14 +416,29 @@ class UserController extends Controller
     /**
      * Obtiene los residentes y usuarios Airbnb registrados por el usuario autenticado (propietario).
      *
-     * @param  Request  $request  - Usa request->user()->id como created_by
+     * @param  Request  $request  - Usa request->user()->id como created_by y type para filtrar
      */
     public function getResident(Request $request)
     {
-        $residents = PeoplesXDepartaments::with(['user.rol', 'departament'])
+        $type = $request->query('type');
+
+        $residentsQuery = PeoplesXDepartaments::with(['user.rol', 'departament'])
             ->where('created_by', $request->user()->id)
-            ->whereIn('type', [Rol::FAMILIAR, Rol::AIRBNB, Rol::INQUILINO])
-            ->whereHas('user')
+            ->whereHas('user');
+
+        if ($type === 'airbnb') {
+            $residentsQuery->where('type', Rol::AIRBNB);
+        } elseif (in_array($type, ['resident', 'residents'], true)) {
+            $residentsQuery->whereIn('type', [Rol::FAMILIAR, Rol::INQUILINO]);
+        } elseif ($type === 'familiar') {
+            $residentsQuery->where('type', Rol::FAMILIAR);
+        } elseif ($type === 'inquilino') {
+            $residentsQuery->where('type', Rol::INQUILINO);
+        } else {
+            $residentsQuery->whereIn('type', [Rol::FAMILIAR, Rol::AIRBNB, Rol::INQUILINO]);
+        }
+
+        $residents = $residentsQuery
             ->orderBy('created_at', 'desc')
             ->get()
             ->map(function ($people) {

@@ -1134,7 +1134,7 @@ const routes = [
         meta: {
           title: 'Bienvenido',
           pagTitle: 'Reportes',
-          roles: ['propietario', 'inquilino', 'familiar', 'airbnb', 'propietario parcial'],
+          roles: ['propietario', 'inquilino', 'familiar', 'airbnb', 'propietario parcial', 'trabajador'],
           depth: 2,
         },
       },
@@ -1477,8 +1477,32 @@ const routes = [
         beforeEnter: [auth, role],
         meta: {
           title: 'Bienvenido',
-          pagTitle: 'Accesos',
+          pagTitle: 'Residentes',
           depth: 3,
+        },
+      },
+      {
+        path: '/client/airbnb/list',
+        component: () => import('@/view/client/Familiar/familiarList.vue'),
+        name: 'airbnbClientList',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'Bienvenido',
+          pagTitle: 'Airbnb',
+          depth: 3,
+          roles: ['propietario'],
+        },
+      },
+      {
+        path: '/client/airbnb/detail/:id',
+        component: () => import('@/view/client/Airbnb/airbnbClientDetail.vue'),
+        name: 'airbnbClientDetail',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'Bienvenido',
+          pagTitle: 'Detalle Airbnb',
+          depth: 3,
+          roles: ['propietario'],
         },
       },
       {
@@ -1501,6 +1525,18 @@ const routes = [
           title: 'Bienvenido',
           pagTitle: 'Editar residente',
           depth: 4,
+        },
+      },
+      {
+        path: '/client/familiar/detail/:id',
+        component: () => import('@/view/client/Familiar/familiarDetail.vue'),
+        name: 'familiarDetail',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'Bienvenido',
+          pagTitle: 'Detalle del residente',
+          depth: 3,
+          roles: ['propietario'],
         },
       },
       {
@@ -1702,6 +1738,18 @@ const routes = [
           title: 'Reporte de gastos',
           pagTitle: 'Reporte de gastos',
           roles: ['admin', 'super-admin'],
+          depth: 3,
+        },
+      },
+      {
+        path: '/admin/reports/entries-outs',
+        component: () => import('@/view/admin/Reports/reportEntriesOuts.vue'),
+        name: 'reportEntriesOuts',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'Reporte de entradas y salidas',
+          pagTitle: 'Reporte de entradas y salidas',
+          roles: ['admin', 'super-admin', 'trabajador'],
           depth: 3,
         },
       },

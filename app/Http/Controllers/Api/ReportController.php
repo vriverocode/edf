@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Exports\DelinquentsExport;
+use App\Exports\EntriesOutsExport;
 use App\Exports\MonthlyPaymentsExport;
 use App\Exports\PaymentsExport;
 use App\Exports\ReservationsReportExport;
@@ -19,10 +20,12 @@ use App\Models\Provider;
 use App\Models\Quota;
 use App\Models\Rol;
 use App\Models\User;
+use App\Models\Visit;
 use App\Models\WaterReading;
 use App\Notifications\RealtimeNotification;
 use App\Services\CreditService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -148,6 +151,191 @@ class ReportController extends Controller
             'top_dias' => $topDias,
             'top_roles' => $topRoles,
         ]);
+    }
+
+    public function entriesOuts(Request $request): JsonResponse
+    {
+        $filters = $this->getEntriesOutsFilters($request);
+        $perPage = (int) ($filters['per_page'] ?? 25);
+
+        $query = $this->buildEntriesOutsQuery($filters);
+
+        $summary = [
+            'total' => (clone $query)->count(),
+            'visits' => (clone $query)->whereNull('airbnb_rent_id')->count(),
+            'airbnb' => (clone $query)->whereNotNull('airbnb_rent_id')->count(),
+            'in_stay' => (clone $query)->where('status', 2)->count(),
+            'departed' => (clone $query)->where('status', 3)->count(),
+        ];
+
+        $visits = $query->paginate($perPage);
+        $visits->getCollection()->transform(fn (Visit $visit) => $this->mapEntriesOutsVisit($visit));
+
+        return $this->returnSuccess(200, [
+            'data' => $visits,
+            'summary' => $summary,
+        ]);
+    }
+
+    public function exportEntriesOuts(Request $request): BinaryFileResponse
+    {
+        $filters = $this->getEntriesOutsFilters($request);
+
+        $rows = $this->buildEntriesOutsQuery($filters)
+            ->get()
+            ->map(fn (Visit $visit) => $this->mapEntriesOutsVisit($visit));
+
+        $filename = 'reporte-entradas-salidas-'.now()->format('Y-m-d-His').'.xlsx';
+
+        return Excel::download(new EntriesOutsExport($rows), $filename);
+    }
+
+    private function getEntriesOutsFilters(Request $request): array
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'type' => ['nullable', 'in:all,visit,airbnb'],
+            'status' => ['nullable', 'in:marked,all,1,2,3'],
+            'departament_id' => ['nullable', 'integer', 'exists:departaments,id'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+
+        return array_merge([
+            'search' => null,
+            'type' => 'all',
+            'status' => 'marked',
+            'departament_id' => null,
+            'date_from' => null,
+            'date_to' => null,
+            'per_page' => 25,
+        ], $validated);
+    }
+
+    private function buildEntriesOutsQuery(array $filters): Builder
+    {
+        $query = Visit::query()
+            ->with([
+                'departament:id,number,block,type,rent_type,user_id',
+                'departament.owner:id,name',
+                'creator:id,name',
+                'airbnb' => function ($airbnbQuery) {
+                    $airbnbQuery->withTrashed()->with([
+                        'user' => fn ($userQuery) => $userQuery->withTrashed()->select('id', 'name'),
+                        'creator:id,name',
+                    ]);
+                },
+            ]);
+
+        $status = (string) ($filters['status'] ?? 'marked');
+        if ($status === 'marked') {
+            $query->whereIn('status', [2, 3]);
+        } elseif ($status === 'all') {
+            $query->whereIn('status', [1, 2, 3]);
+        } elseif (in_array($status, ['1', '2', '3'], true)) {
+            $query->where('status', (int) $status);
+        }
+
+        $type = (string) ($filters['type'] ?? 'all');
+        if ($type === 'visit') {
+            $query->whereNull('airbnb_rent_id');
+        } elseif ($type === 'airbnb') {
+            $query->whereNotNull('airbnb_rent_id');
+        }
+
+        if (! empty($filters['departament_id'])) {
+            $query->where('departament_id', (int) $filters['departament_id']);
+        }
+
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('arrived_date', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('arrived_date', '<=', $filters['date_to']);
+        }
+
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $query->where(function ($subQuery) use ($search) {
+                $subQuery->where('fullname', 'like', "%{$search}%")
+                    ->orWhere('dni', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhereHas('departament', fn ($departmentQuery) => $departmentQuery->where('number', 'like', "%{$search}%"))
+                    ->orWhereHas('airbnb', function ($airbnbQuery) use ($search) {
+                        $airbnbQuery->withTrashed()->where(function ($rentQuery) use ($search) {
+                            $rentQuery->where('name_to', 'like', "%{$search}%")
+                                ->orWhere('id', 'like', "%{$search}%")
+                                ->orWhereHas('user', fn ($userQuery) => $userQuery->withTrashed()->where('name', 'like', "%{$search}%"));
+                        });
+                    });
+            });
+        }
+
+        return $query
+            ->orderByDesc('arrived_date')
+            ->orderByDesc('departed_date')
+            ->orderByDesc('id');
+    }
+
+    private function mapEntriesOutsVisit(Visit $visit): array
+    {
+        $airbnb = $visit->airbnb;
+        $isAirbnb = $visit->airbnb_rent_id !== null;
+        $airbnbRange = $airbnb
+            ? collect([$airbnb->init_day, $airbnb->end_date])
+                ->filter()
+                ->map(fn ($date) => Carbon::parse($date)->format('d/m/Y'))
+                ->implode(' al ')
+            : null;
+
+        return [
+            'id' => $visit->id,
+            'origin' => $isAirbnb ? 'airbnb' : 'visit',
+            'origin_label' => $isAirbnb ? 'Airbnb' : 'Visita',
+            'fullname' => $visit->fullname,
+            'dni' => $visit->dni,
+            'visit_type_label' => $visit->type_label,
+            'description' => $visit->description,
+            'date' => $visit->date,
+            'hour' => $visit->hour,
+            'arrived_date' => $visit->arrived_date,
+            'departed_date' => $visit->departed_date,
+            'status' => (int) $visit->status,
+            'status_label' => $visit->status_label,
+            'status_color' => $visit->status_color,
+            'created_at' => $visit->created_at,
+            'creator' => $visit->creator ? [
+                'id' => $visit->creator->id,
+                'name' => $visit->creator->name,
+            ] : null,
+            'departament' => $visit->departament ? [
+                'id' => $visit->departament->id,
+                'number' => $visit->departament->number,
+                'block' => $visit->departament->block,
+                'type' => $visit->departament->type,
+                'type_label' => $visit->departament->type_label,
+                'rent_type' => $visit->departament->rent_type,
+                'rent_type_label' => $visit->departament->rent_type_label,
+                'owner_name' => $visit->departament->owner?->name,
+            ] : null,
+            'airbnb' => $airbnb ? [
+                'id' => $airbnb->id,
+                'name_to' => $airbnb->name_to,
+                'quantity' => (int) $airbnb->quantity,
+                'init_day' => $airbnb->init_day,
+                'end_date' => $airbnb->end_date,
+                'range_label' => $airbnbRange,
+                'status' => (int) $airbnb->status,
+                'status_label' => $airbnb->status_label,
+                'status_color' => $airbnb->status_color,
+                'user' => $airbnb->user ? [
+                    'id' => $airbnb->user->id,
+                    'name' => $airbnb->user->name,
+                ] : null,
+                'creator_name' => $airbnb->creator?->name,
+            ] : null,
+        ];
     }
 
     public function monthlyPayments(Request $request): JsonResponse

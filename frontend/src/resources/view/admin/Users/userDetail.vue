@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/services/store/users.store'
+import ResidentAirbnbDetail from '@/components/residents/ResidentAirbnbDetail.vue'
+import ResidentBookingsSection from '@/components/residents/ResidentBookingsSection.vue'
 import moment from 'moment'
 
 const route = useRoute()
@@ -44,6 +46,16 @@ const statusInfo = computed(() => {
 const apartments = computed(() => (user.value?.units ?? []).filter((u) => u.type === 1))
 const parkings = computed(() => (user.value?.units ?? []).filter((u) => u.type === 2))
 const deposits = computed(() => (user.value?.units ?? []).filter((u) => u.type === 3))
+
+const assignedDepartments = computed(() => {
+  const departments = (user.value?.departments ?? [])
+    .map((item) => item.departament)
+    .filter(Boolean)
+
+  return departments.filter(
+    (department, index) => departments.findIndex((item) => item.id === department.id) === index
+  )
+})
 
 const showUnits = computed(() => {
   const r = user.value?.rol_id
@@ -267,6 +279,33 @@ onMounted(() => {
                 </span>
               </div>
 
+              <!-- Unidad asignada como residente -->
+              <template v-if="assignedDepartments.length > 0">
+                <div class="text-sm font-bold text-gray-900 uppercase pt-2">
+                  Unidad asignada
+                </div>
+
+                <div class="flex justify-between items-start gap-4 pb-2"
+                  style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)">
+                  <span class="text-gray-600 font-medium">Departamento</span>
+                  <div class="text-right">
+                    <div v-for="department in assignedDepartments" :key="department.id"
+                      class="text-gray-900 font-semibold">
+                      <div class="flex items-center gap-1 justify-end">
+                        <q-icon name="eva-home-outline" size="1rem" color="primary" />
+                        N° {{ department.number }}
+                        <span v-if="department.floor" class="text-gray-500 font-normal text-xs">
+                          · Piso {{ department.floor }}
+                        </span>
+                      </div>
+                      <div v-if="department.owner?.name" class="text-xs text-gray-500 font-normal">
+                        Propietario: {{ department.owner.name }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+
               <!-- Unidades -->
               <template v-if="showUnits">
                 <div class="text-sm font-bold text-gray-900 uppercase pt-2">Unidades asignadas</div>
@@ -329,7 +368,12 @@ onMounted(() => {
                 </div>
 
                 <div
-                  v-if="apartments.length === 0 && parkings.length === 0 && deposits.length === 0"
+                  v-if="
+                    apartments.length === 0 &&
+                    parkings.length === 0 &&
+                    deposits.length === 0 &&
+                    assignedDepartments.length === 0
+                  "
                   class="flex justify-between items-center pb-2"
                   style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
                 >
@@ -338,25 +382,37 @@ onMounted(() => {
                 </div>
               </template>
 
-              <!-- Período Airbnb -->
-              <template v-if="user.rol_id === 5 && (user.active_time || user.end_time)">
-                <div class="text-sm font-bold text-gray-900 uppercase pt-2">Período Airbnb</div>
+              <!-- Estadía Airbnb -->
+              <template v-if="user.rol_id === 5">
+                <ResidentAirbnbDetail :rents="user.airbnb_rents || []" />
 
-                <div
-                  class="flex justify-between items-center pb-2"
-                  style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
-                >
-                  <span class="text-gray-600 font-medium">Fecha inicio</span>
-                  <span class="text-gray-900 font-semibold">{{
-                    formatDate(user.active_time)
-                  }}</span>
-                </div>
-                <div
-                  class="flex justify-between items-center pb-2"
-                  style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
-                >
-                  <span class="text-gray-600 font-medium">Fecha fin</span>
-                  <span class="text-gray-900 font-semibold">{{ formatDate(user.end_time) }}</span>
+                <template v-if="!user.airbnb_rents?.length && (user.active_time || user.end_time)">
+                  <div class="text-sm font-bold text-gray-900 uppercase pt-2">
+                    Período registrado
+                  </div>
+                  <div
+                    class="flex justify-between items-center pb-2"
+                    style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
+                  >
+                    <span class="text-gray-600 font-medium">Fecha inicio</span>
+                    <span class="text-gray-900 font-semibold">
+                      {{ formatDate(user.active_time) }}
+                    </span>
+                  </div>
+                  <div
+                    class="flex justify-between items-center pb-2"
+                    style="border-bottom: 1px solid rgba(211, 211, 211, 0.534)"
+                  >
+                    <span class="text-gray-600 font-medium">Fecha fin</span>
+                    <span class="text-gray-900 font-semibold">{{ formatDate(user.end_time) }}</span>
+                  </div>
+                </template>
+              </template>
+
+              <!-- Reservas de residentes no Airbnb -->
+              <template v-if="user.rol_id === 3 || user.rol_id === 4">
+                <div style="border-top: 1px solid rgba(211, 211, 211, 0.534)" class="pt-4">
+                  <ResidentBookingsSection :bookings="user.bookings || []" />
                 </div>
               </template>
 

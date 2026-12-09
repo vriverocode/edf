@@ -17,7 +17,7 @@ import eventos from '@/assets/img/menu/eventos.svg'
 import mantenimientos from '@/assets/img/menu/worker.png'
 import booking from '@/assets/img/menu/reservas.png'
 import report from '@/assets/img/menu/reports.png'
-
+import airbnb from '@/assets/img/menu/airbnb.svg'
 
 const { user } = storeToRefs(useAuthStore());
 const router = useRouter();
@@ -83,6 +83,12 @@ const menu = computed(() => [
     roles: [2]
   },
   {
+    title: 'Airbnb',
+    icon: airbnb,
+    link: '/client/airbnb/list',
+    roles: [2]
+  },
+  {
     title: 'Visitas',
     icon: visitas,
     link: '/client/visit/list',
@@ -145,6 +151,8 @@ const menuByRol = computed(() => {
   return menu.value.filter(item => !item.roles || item.roles.includes(rol));
 })
 
+const isInlineIcon = (icon) => typeof icon === 'string' && icon.trim().startsWith('<svg')
+
 const goTo = (url) => {
   router.push(url)
 }
@@ -160,10 +168,10 @@ const goTo = (url) => {
               <div class="bagdePay" />
             </div>
             <div class="flex justify-center items-center h-full w-full p-1">
-              <div v-html="item.icon" class="flex justify-center mt-0" v-if="user.rol_id == 6 && (item.title == 'Airbnb' || item.title == 'Visitas')" />
+              <div v-html="item.icon" class="flex justify-center mt-0" v-if="isInlineIcon(item.icon)" />
               <img :src="item.icon" class="w-auto md:w-auto " v-else
-                :class="{ 'h-3/5': item.icon.includes('visitas') || item.icon.includes('residentes') || item.title.includes('Mantenimientos') || item.link.includes('history') || item.link.includes('reports'), 
-                'h-full': !item.icon.includes('visitas') && !item.icon.includes('residentes') && !item.title.includes('Mantenimientos') && !item.link.includes('history') && !item.link.includes('reports')}" />
+                :class="{ 'h-3/5': item.icon.includes('visitas') || item.icon.includes('residentes') || item.title.includes('Mantenimientos') || item.link.includes('/client/airbnb/') || item.link.includes('history') || item.link.includes('reports'),
+                'h-full': !item.icon.includes('visitas') && !item.icon.includes('residentes') && !item.title.includes('Mantenimientos') && !item.link.includes('/client/airbnb/') && !item.link.includes('history') && !item.link.includes('reports')}" />
             
               </div>
           </div>

@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import { Notify } from 'quasar'
 import moment from 'moment'
 import { useExpenseStore } from '@/services/store/expense.store'
-import viewExpensePayModal from '@/components/finance/viewExpensePayModal.vue'
 
 const expenseStore = useExpenseStore()
 
@@ -13,9 +12,6 @@ const expenses = ref([])
 const search = ref('')
 const providers = ref([])
 const categories = ref([])
-
-const showViewPayModal = ref(false)
-const selectedPayExpense = ref(null)
 
 const filter = ref({
   month: now.getMonth() + 1,
@@ -98,6 +94,24 @@ const isOverdue = (expense) => {
   if (!expense?.due_date || Number(expense.status) === 3) return false
   return moment(expense.due_date).isBefore(moment(), 'day')
 }
+
+const payId = (expense) => expense?.pay?.id ?? expense?.pay_id ?? null
+
+const payLabel = (expense) => {
+  const pay = expense?.pay
+  if (pay?.pay_id) return pay.pay_id
+  if (pay?.reference) return pay.reference
+  const id = payId(expense)
+  return id ? `#${id}` : '—'
+}
+
+const payDetailLink = (expense) => {
+  const id = payId(expense)
+  return id ? `/admin/pay/validate/${id}` : null
+}
+
+const conceptTitle = (expense) =>
+  [expense?.description, expense?.location_scope, expense?.unit].filter(Boolean).join(' · ')
 
 const statusMeta = (status) => {
   const map = {
@@ -289,15 +303,11 @@ const loadFormOptions = async () => {
   }
 }
 
-const openPayDetail = (expense) => {
-  selectedPayExpense.value = expense
-  showViewPayModal.value = true
-}
-
 const exportCsv = () => {
   const headers = [
     'N°',
     'Emisión',
+    'Creación',
     'Vencimiento',
     'N° Factura',
     'Proveedor',
@@ -318,6 +328,7 @@ const exportCsv = () => {
   const rows = visibleExpenses.value.map((e, idx) => [
     idx + 1,
     formatDate(e.issue_date),
+    formatDate(e.created_at),
     formatDate(e.due_date),
     e.invoice_number || '—',
     e.provider?.name || '—',
@@ -340,6 +351,7 @@ const exportCsv = () => {
     '',
     '',
     `${visibleExpenses.length} registros`,
+    '',
     '',
     '',
     '',
@@ -560,15 +572,17 @@ onMounted(() => {
           <thead>
             <tr>
               <th class="col-index">N°</th>
-              <th style="min-width: 105px">Fecha</th>
-              <th style="min-width: 175px">Comprobante</th>
-              <th style="min-width: 155px">Proveedor</th>
+              <th style="min-width: 95px">Emisión</th>
+              <th style="min-width: 95px">Creación</th>
+              <th style="min-width: 105px">Vencimiento</th>
+              <th style="min-width: 200px">Comprobante</th>
+              <th style="min-width: 150px">Proveedor</th>
               <th style="min-width: 130px">Categoría</th>
               <th style="min-width: 230px">Concepto / Justificación</th>
-              <th class="text-right" style="min-width: 115px">Monto</th>
+              <th class="text-right" style="min-width: 110px">Monto</th>
               <th class="text-center" style="min-width: 130px">Estado</th>
-              <th style="min-width: 185px">Pago registrado</th>
-              <th class="text-center" style="min-width: 150px">Documentos</th>
+              <th style="min-width: 155px">Pago registrado</th>
+              <th class="text-center" style="min-width: 145px">Documentos</th>
             </tr>
           </thead>
 
@@ -576,48 +590,58 @@ onMounted(() => {
             <tr v-for="(expense, idx) in visibleExpenses" :key="expense.id">
               <td data-title="N°" class="col-index text-grey-7">{{ idx + 1 }}</td>
 
-              <td data-title="Fecha">
-                <div class="text-weight-medium text-grey-9">
-                  {{ formatDate(expense.issue_date) }}
-                </div>
-                <div
-                  v-if="expense.due_date"
-                  class="text-caption"
-                  :class="isOverdue(expense) ? 'text-negative text-weight-medium' : 'text-grey-6'"
-                >
-                  Vence: {{ formatDate(expense.due_date) }}
-                </div>
+              <td data-title="Emisión" class="text-grey-9">
+                {{ formatDate(expense.issue_date) }}
+              </td>
+
+              <td data-title="Creación" class="text-grey-9">
+                {{ formatDate(expense.created_at) }}
+              </td>
+
+              <td
+                data-title="Vencimiento"
+                :class="isOverdue(expense) ? 'text-negative text-weight-medium' : 'text-grey-9'"
+                :title="isOverdue(expense) ? 'Vencido' : null"
+              >
+                {{ formatDate(expense.due_date) }}
               </td>
 
               <td data-title="Comprobante">
-                <div class="text-weight-medium text-grey-9">
-                  {{ expense.invoice_number || `#${expense.id}` }}
-                </div>
-                <div class="text-caption text-grey-7">{{ expense.expense_type_label || '—' }}</div>
-                <div v-if="expense.monthly_bill" class="text-caption text-primary">
-                  Ppto: {{ monthlyBillLabel(expense.monthly_bill) }}
+                <div class="cell-line">
+                  <span class="text-weight-medium text-grey-9">
+                    {{ expense.invoice_number || `#${expense.id}` }}
+                  </span>
+                  <span class="cell-sep">·</span>
+                  <span class="text-caption text-grey-7">
+                    {{ expense.expense_type_label || '—' }}
+                  </span>
+                  <template v-if="expense.monthly_bill">
+                    <span class="cell-sep">·</span>
+                    <span class="text-caption text-primary">
+                      Ppto: {{ monthlyBillLabel(expense.monthly_bill) }}
+                    </span>
+                  </template>
                 </div>
               </td>
 
               <td data-title="Proveedor">
-                <div class="text-grey-9">{{ expense.provider?.name || '—' }}</div>
+                <div class="cell-ellipsis text-grey-9" :title="expense.provider?.name || '—'">
+                  {{ expense.provider?.name || '—' }}
+                </div>
               </td>
 
               <td data-title="Categoría">
-                <div class="text-grey-8">
+                <div
+                  class="cell-ellipsis text-grey-8"
+                  :title="expense.service_category?.name || 'Sin categoría'"
+                >
                   {{ expense.service_category?.name || 'Sin categoría' }}
                 </div>
               </td>
 
               <td data-title="Concepto / Justificación">
-                <div class="expense-desc text-grey-8">{{ expense.description || '—' }}</div>
-                <div
-                  v-if="expense.location_scope || expense.unit"
-                  class="text-caption text-grey-6 q-mt-xs"
-                >
-                  <span v-if="expense.location_scope">{{ expense.location_scope }}</span>
-                  <span v-if="expense.location_scope && expense.unit"> · </span>
-                  <span v-if="expense.unit">{{ expense.unit }}</span>
+                <div class="expense-desc text-grey-8" :title="conceptTitle(expense)">
+                  {{ expense.description || '—' }}
                 </div>
               </td>
 
@@ -626,45 +650,36 @@ onMounted(() => {
               </td>
 
               <td data-title="Estado" class="text-center">
-                <q-chip
-                  :color="statusMeta(expense.status).color"
-                  text-color="white"
-                  size="sm"
-                  class="text-weight-medium"
-                >
-                  {{ statusMeta(expense.status).label }}
-                </q-chip>
-                <div
-                  v-if="isOverdue(expense)"
-                  class="text-caption text-negative text-weight-medium"
-                >
-                  Vencido
+                <div class="flex items-center justify-center gap-1">
+                  <q-chip
+                    :color="statusMeta(expense.status).color"
+                    text-color="white"
+                    size="sm"
+                    class="text-weight-medium"
+                  >
+                    {{ statusMeta(expense.status).label }}
+                  </q-chip>
+                  <q-badge v-if="isOverdue(expense)" color="negative" class="text-weight-medium">
+                    Vencido
+                  </q-badge>
                 </div>
               </td>
 
               <td data-title="Pago registrado">
-                <template v-if="Number(expense.status) === 3 && expense.pay">
-                  <div class="text-weight-medium text-positive tabular-nums">
-                    {{ formatMoney(expense.pay.amount) }}
-                  </div>
-                  <div class="text-caption text-grey-8">
-                    {{ formatDate(expense.pay.pay_date) }}
-                  </div>
-                  <div
-                    v-if="expense.pay.financial_transaction?.financial_account?.name"
-                    class="text-caption text-grey-7"
-                  >
-                    {{ expense.pay.financial_transaction.financial_account.name }}
-                  </div>
-                  <div v-if="expense.pay.reference" class="text-caption text-grey-6">
-                    Op: {{ expense.pay.reference }}
-                  </div>
-                </template>
-                <span v-else class="text-caption text-grey-6">Sin pago registrado</span>
+                <router-link
+                  v-if="payDetailLink(expense)"
+                  :to="payDetailLink(expense)"
+                  class="doc-link"
+                  :title="`Ver detalle del pago ${payLabel(expense)}`"
+                >
+                  <q-icon name="eva-external-link-outline" size="14px" />
+                  {{ payLabel(expense) }}
+                </router-link>
+                <span v-else class="text-caption text-grey-5">—</span>
               </td>
 
               <td data-title="Documentos" class="text-center">
-                <div class="column items-center" style="gap: 0.25rem">
+                <div class="flex items-center justify-center gap-2">
                   <a
                     v-if="invoiceUrl(expense)"
                     :href="invoiceUrl(expense)"
@@ -701,19 +716,6 @@ onMounted(() => {
                     Voucher
                   </a>
 
-                  <q-btn
-                    v-if="Number(expense.status) === 3 && (expense.pay || expense.pay_id)"
-                    flat
-                    dense
-                    size="sm"
-                    no-caps
-                    color="primary"
-                    icon="eva-eye-outline"
-                    label="Detalle"
-                    class="no-print"
-                    @click="openPayDetail(expense)"
-                  />
-
                   <span
                     v-if="!invoiceUrl(expense) && !hasVoucher(expense)"
                     class="text-caption text-grey-5"
@@ -727,7 +729,7 @@ onMounted(() => {
 
           <tfoot>
             <tr>
-              <td colspan="5" class="text-weight-bold">
+              <td colspan="7" class="text-weight-bold">
                 TOTALES DEL PERIODO ({{ visibleExpenses.length }} comprobantes)
               </td>
               <td class="text-caption text-grey-7">
@@ -740,11 +742,10 @@ onMounted(() => {
                 {{ paidPercentage }}% pagado
               </td>
               <td class="tabular-nums">
-                <div class="text-weight-medium text-positive">
+                <div class="cell-line text-weight-medium text-positive">
                   Pagado: {{ formatMoney(totalPaidAmount) }}
-                </div>
-                <div class="text-caption text-grey-8">
-                  Pendiente: {{ formatMoney(totalPendingAmount) }}
+                  <span class="cell-sep">·</span>
+                  <span class="text-grey-8">Pendiente: {{ formatMoney(totalPendingAmount) }}</span>
                 </div>
               </td>
               <td class="no-print"></td>
@@ -914,13 +915,6 @@ onMounted(() => {
         </div>
       </div>
     </template>
-
-    <viewExpensePayModal
-      :dialog="showViewPayModal"
-      :expense="selectedPayExpense"
-      @close-modal="showViewPayModal = false"
-      @updated="fetchExpenses"
-    />
   </div>
 </template>
 
@@ -950,7 +944,7 @@ onMounted(() => {
 .expense-table {
   border-collapse: collapse;
   width: 100%;
-  min-width: 1120px;
+  min-width: 1500px;
   font-size: 0.8125rem;
   font-family: inherit;
 }
@@ -959,7 +953,7 @@ onMounted(() => {
 .expense-table td {
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
   padding: 8px 12px;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 /* Header: mismo aspecto que q-table thead */
@@ -986,12 +980,17 @@ onMounted(() => {
   background: #f5f5f5;
 }
 
+.expense-table tbody td {
+  white-space: nowrap;
+}
+
 .expense-table tfoot td {
   background: #fafafa;
   border-top: 2px solid rgba(0, 0, 0, 0.12);
   border-bottom: none;
   padding: 10px 12px;
   vertical-align: middle;
+  white-space: nowrap;
 }
 
 .col-index {
@@ -1001,9 +1000,29 @@ onMounted(() => {
 }
 
 .expense-desc {
-  max-width: 300px;
-  line-height: 1.35;
-  word-break: break-word;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-line {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.cell-sep {
+  color: #9ca3af;
+}
+
+.cell-ellipsis {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .doc-link {
@@ -1060,6 +1079,7 @@ onMounted(() => {
   .expense-table tbody td {
     padding: 4px 14px;
     text-align: left !important;
+    white-space: normal;
   }
 
   .expense-table tbody td::before {
@@ -1076,8 +1096,11 @@ onMounted(() => {
     text-align: left;
   }
 
-  .expense-desc {
+  .expense-desc,
+  .cell-ellipsis,
+  .cell-line {
     max-width: 100%;
+    white-space: normal;
   }
 }
 

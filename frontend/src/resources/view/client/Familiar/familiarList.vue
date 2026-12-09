@@ -15,9 +15,16 @@ const ready = ref(false)
 
 const router = useRouter()
 
+const addLink = '/client/familiar/add'
+const addLabel = 'Registrar familiar/residente'
+const emptyTitle = 'No hay usuarios registrados'
+const emptyText = 'Crea cuentas para familiares e inquilinos y permíteles acceder a la aplicación para gestionar sus propias reservas.'
+
 const goTo = (url) => {
     router.push(url)
 }
+
+const detailLink = (id) => '/client/familiar/detail/' + id
 
 const residents = ref([])
 
@@ -51,16 +58,15 @@ const getUsers = () => {
 
     ready.value = false;
 
-    userStore.getResidents()
+    userStore.getResidents('resident')
         .then((response) => {
             if (response.code !== 200) throw response
             residents.value = response.data;
-            console.log(residents.value)
-            setTimeout(() => {
-                ready.value = true;
-            }, 1000);
         })
         .catch(() => {
+        })
+        .finally(() => {
+            ready.value = true;
         })
 }
 
@@ -109,8 +115,19 @@ onMounted(() => {
         <template v-if="ready">
             <div class="h-full" style="overflow: hidden;">
                 <template v-if="residents.length > 0">
-                    <div class="mt-4 md:mt-8" style="height:85%; overflow: auto;">
-                        <div class="px-4 md:mx-24">
+                     <div class="px-4 md:px-36 flex  items-center md:w-full" style="height:10%">
+                        <q-btn color="primary" unelevated class="w-full "
+                            style="border-radius: 0.5rem;" @click="goTo(addLink)">
+                            <div class="flex items-center py-1">
+                                <q-icon name="eva-plus-outline" />
+                                <div class=" text-bold pl-1">
+                                    {{ addLabel }}
+                                </div>
+                            </div>
+                        </q-btn>
+                    </div>
+                    <div class="pt-4 pb-5 md:pt-8" style="height:90%; overflow: auto;">
+                        <div class="px-4 md:px-36">
                             <div v-for="item in residents" :key="item.id"
                                 class="md:py-4 py-3 mb-5 userListContainer flex items-center justify-between">
                                 <div class="flex items-center pb-3 pl-2 md:pl-5 ">
@@ -146,8 +163,17 @@ onMounted(() => {
                                         </div>
                                     </template>
                                 </div>
-                                <div class="flex justify-end px-2 w-full pt-3 "
+                                <div class="flex justify-end px-2 w-full pt-3"
                                     style="border-top: 1px solid lightgrey;">
+                                    <div>
+                                        <q-btn icon="eva-eye-outline" class="mx-1" color="indigo-5" flat
+                                            size="0.9rem" @click="goTo(detailLink(item.user?.id))">
+                                            <q-tooltip transition-show="flip-right" transition-hide="flip-left"
+                                                :class="'bg-black text-body2 px-2'">
+                                                Ver detalle
+                                            </q-tooltip>
+                                        </q-btn>
+                                    </div>
                                     <div>
                                         <q-btn icon="eva-settings-outline" class="mx-1" color="primary" flat
                                             size="0.9rem" @click="goTo('/client/familiar/edit/' + item.user?.id)">
@@ -189,31 +215,21 @@ onMounted(() => {
                             </div>
                         </div>
                     </div>
-                    <div class="px-4 md:px-0 md:flex md:mx-auto md:justify-end md:w-5/6" style="height:10%">
-                        <q-btn color="primary" unelevated class="w-full mt-5 md:mt-0 md:mb-5 md:mx-5 createButton "
-                            style="border-radius: 0.5rem;" @click="goTo('/client/familiar/add')">
-                            <div class="flex items-center py-1">
-                                <q-icon name="eva-plus-outline" />
-                                <div class=" text-bold pl-1">
-                                    Registrar familiar/residente
-                                </div>
-                            </div>
-                        </q-btn>
-                    </div>
+
                 </template>
                 <template v-else>
                     <div class="flex flex-center column empty-results px-4" style="min-height: 60vh;">
                         <q-icon name="eva-people-outline" size="4rem" color="grey-5" class="q-mb-md" />
                         <div style="font-size: 1.2rem; font-weight: 600;" class=" text-grey-7 text-center q-mb-sm">
-                            No hay usuarios registrados
+                            {{ emptyTitle }}
                         </div>
                         <div class=" text-grey-6 text-center q-mb-lg">
-                            Crea cuentas para familiares, inquilinos o huéspedes temporales y permíteles acceder a la aplicación para gestionar sus propias reservas.
+                            {{ emptyText }}
                         </div>
                         <q-btn color="primary" unelevated style="border-radius: 0.5rem;"
-                            @click="goTo('/client/familiar/add')">
+                            @click="goTo(addLink)">
                             <q-icon name="eva-plus-outline" class="q-mr-sm" />
-                            Registrar nuevo
+                            {{ addLabel }}
                         </q-btn>
                     </div>
                 </template>
@@ -257,7 +273,6 @@ onMounted(() => {
 }
 
 .createButton {
-    width: auto;
 }
 
 .tabItem {

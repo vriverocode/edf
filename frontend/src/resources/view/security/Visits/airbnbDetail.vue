@@ -164,21 +164,11 @@ onMounted(() => {
         <h2 class="text-xl font-bold text-gray-900 mb-2">No se pudo cargar el detalle</h2>
         <p class="text-gray-600 text-center mb-6">{{ error }}</p>
         <div class="flex gap-3">
-          <q-btn outline color="primary" no-caps label="Volver al listado" @click="goBack" />
           <q-btn color="primary" unelevated no-caps label="Reintentar" @click="loadRent()" />
         </div>
       </div>
 
       <div v-else-if="rent" class="max-w-5xl mx-auto pb-8">
-        <q-btn
-          flat
-          color="primary"
-          icon="eva-arrow-back-outline"
-          label="Volver al listado"
-          no-caps
-          class="q-mb-md"
-          @click="goBack"
-        />
 
         <div class="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
           <div
@@ -437,7 +427,6 @@ onMounted(() => {
         <p class="text-gray-600 text-center mb-6">
           La reserva solicitada no existe o no tienes permisos para verla.
         </p>
-        <q-btn color="primary" unelevated no-caps label="Volver al listado" @click="goBack" />
       </div>
     </div>
   </div>

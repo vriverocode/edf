@@ -4,12 +4,20 @@ import booking from '@/assets/img/menu/reservas.png'
 import gastos2 from '@/assets/img/menu/gastos2.png'
 import cuotas from '@/assets/img/menu/cuotas2.png'
 import morosos from '@/assets/img/menu/morosos.png'
+import checkIn from '@/assets/img/menu/inoutReport.svg'
 import { onMounted, computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useAuthStore } from '@//services/store/auth.services';
 const router = useRouter()
 const { user } = storeToRefs(useAuthStore())
 const menu = computed(() => [
+  {
+    title: 'Reporte de entradas y salidas',
+    icon: checkIn,
+    subtitle: 'Reportes de entradas y salidas',
+    link: '/admin/reports/entries-outs',
+    roles: [1,8,6],
+  },
   {
     title: 'Reporte de reservas',
     icon: booking,

@@ -121,6 +121,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/with-publish', [UserController::class, 'getAllUserWithPublish']);
         Route::get('/admin/get_pendings', [UserController::class, 'getCountPendingsForAdmin'])->middleware('role:admin,super-admin');
         Route::get('/resident/{id}/bookings', [UserController::class, 'getResidentBookings']);
+        Route::get('/resident/{id}/detail', [UserController::class, 'getResidentDetail'])->middleware('role:admin,super-admin,propietario');
 
         // Write - ownership or admin
         Route::post('/', [UserController::class, 'store'])->middleware('throttle:sensitive');
@@ -145,6 +146,7 @@ Route::middleware('auth:sanctum')->group(function () {
             // Read
             Route::get('/', [DepartamentController::class, 'paginationApartment']);
             Route::get('/byId/{id}', [DepartamentController::class, 'getApartmentById']);
+            Route::get('/{id}/people', [DepartamentController::class, 'getApartmentPeople'])->middleware('role:admin,super-admin');
             Route::get('/byFind', [DepartamentController::class, 'apartmentsByfind']);
             Route::get('/byOwner/{id}', [DepartamentController::class, 'getDepartmentsByOwnerId'])->middleware('role:admin,super-admin');
             // Write - admin only
@@ -541,6 +543,11 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/bookings/metrics', [ReportController::class, 'bookingsMetrics']);
             Route::get('/monthly-payments', [ReportController::class, 'monthlyPayments']);
             Route::get('/monthly-payments/export', [ReportController::class, 'exportMonthlyPayments']);
+        });
+
+        Route::middleware('role:admin,super-admin,trabajador')->group(function () {
+            Route::get('/entries-outs', [ReportController::class, 'entriesOuts']);
+            Route::get('/entries-outs/export', [ReportController::class, 'exportEntriesOuts']);
         });
 
         Route::middleware('role:admin,super-admin')->group(function () {

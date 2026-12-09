@@ -6,7 +6,8 @@ import { useUserStore } from '@/services/store/users.store';
 import { useApartmentStore } from '@/services/store/apartment.store';
 import phoneNumberInput from '@/components/layout/phoneNumberInput.vue';
 import userAvailableAreasStep from '@/components/admin/userAvailableAreasStep.vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const apartmentStore = useApartmentStore()
@@ -98,13 +99,15 @@ const formData = ref({
 })
 const airbnbFormData = ref({
     nameTo: '',
-    quantity: 0,
+    quantity: 1,
     init_time: null,
     end_time: null
 
 })
 
-const airbnbGuests = ref([])
+const airbnbGuests = ref([
+    { name: '', document: '', photo: null }
+])
 watch(() => airbnbFormData.value.quantity, (newVal) => {
     const count = parseInt(newVal) || 0
     if (count > airbnbGuests.value.length) {
@@ -143,6 +146,9 @@ const nextStep = () => {
     if (step.value == 2 && !isAirbnb()) {
         createUser()
         return
+    }
+    if (step.value == 3 && isAirbnb()) {
+        assignSameName(airbnbFormData.value.nameTo)
     }
     if (step.value == 4) {
         createUser()
@@ -361,6 +367,10 @@ const myLocale = {
 }
 
 onMounted(() => {
+    if (route.query.type === 'airbnb') {
+        formData.value.type = tipoResidentOptions.value.find(option => option.id === 'airbnb')
+    }
+
     getApartmentsByUser()
     getInquilinosByUser()
 })

@@ -40,8 +40,67 @@ const ownerReserves = ref([])
 const reservesPage = ref(1)
 const reservesPerPage = ref(5)
 const reservesTotal = ref(0)
+const occupancyPeople = ref([])
 
 const ownerName = computed(() => owner.value?.name || 'Sin propietario asignado')
+
+const rentTypeMeta = computed(() => {
+  const rentType = Number(apartment.value?.rent_type ?? 0)
+  const meta = {
+    1: { label: apartment.value?.rent_type_label || 'Propietario', color: 'blue' },
+    2: { label: apartment.value?.rent_type_label || 'Inquilino', color: 'orange' },
+    3: { label: apartment.value?.rent_type_label || 'Airbnb', color: 'deep-purple' },
+  }
+
+  return meta[rentType] || { label: 'Sin definir', color: 'grey' }
+})
+
+const occupancySections = computed(() => [
+  {
+    key: 'inquilinos',
+    title: 'Inquilinos',
+    icon: 'eva-person-outline',
+    color: 'orange',
+    empty: 'Sin inquilinos registrados.',
+    people: occupancyPeople.value.filter((person) => Number(person.type) === 3),
+  },
+  {
+    key: 'residentes',
+    title: 'Residentes',
+    icon: 'eva-people-outline',
+    color: 'teal',
+    empty: 'Sin residentes o familiares registrados.',
+    people: occupancyPeople.value.filter((person) => Number(person.type) === 4),
+  },
+  {
+    key: 'airbnb',
+    title: 'Airbnb',
+    icon: 'eva-globe-2-outline',
+    color: 'deep-purple',
+    empty: 'Sin registros Airbnb.',
+    people: occupancyPeople.value.filter((person) => Number(person.type) === 5),
+  },
+])
+
+const occupancyTotal = computed(() => occupancyPeople.value.length)
+
+const formatOccupancyDate = (date) => {
+  if (!date) return '—'
+  const parsed = moment(date)
+  return parsed.isValid() ? parsed.format('DD/MM/YYYY') : date
+}
+
+const occupantStatusLabel = (person) => {
+  if (!person?.user) return '—'
+  if (person.user.deleted_at) return 'Eliminado'
+  return person.user.status_label || '—'
+}
+
+const occupantStatusColor = (person) => {
+  if (!person?.user || person.user.deleted_at) return 'grey'
+  const colors = { 1: 'positive', 2: 'negative', 3: 'grey' }
+  return colors[Number(person.user.status)] || 'grey'
+}
 
 const reservesMaxPage = computed(() =>
   Math.max(1, Math.ceil(reservesTotal.value / reservesPerPage.value))
@@ -55,10 +114,17 @@ const paginatedReserves = computed(() => {
 const loadOwnerInfo = async () => {
   loading.value = true
   try {
-    const apartmentResponse = await apartmentStore.getApartmentById(route.params.id)
+    const [apartmentResponse, peopleResponse] = await Promise.all([
+      apartmentStore.getApartmentById(route.params.id),
+      apartmentStore.getApartmentPeople(route.params.id)
+    ])
     if (apartmentResponse.code !== 200) throw apartmentResponse
+    if (peopleResponse.code !== 200) throw peopleResponse
     apartment.value = apartmentResponse.data
     owner.value = apartmentResponse.data.owner || null
+    occupancyPeople.value = (peopleResponse.data?.people || []).filter((person) =>
+      [3, 4, 5].includes(Number(person.type))
+    )
 
     if (!owner.value) {
       ownerPays.value = []
@@ -111,6 +177,14 @@ onMounted(() => {
             <div class="text-caption text-grey-7">Nombre</div>
             <div class="text-subtitle1 text-weight-medium">{{ ownerName }}</div>
           </div>
+          <div class="col-12 col-md-6" v-if="apartment">
+            <div class="text-caption text-grey-7">Tipo de renta actual</div>
+            <q-badge :color="rentTypeMeta.color" class="q-mt-xs">
+              <div class="px-2 py-1 text-weight-medium" style="font-size:0.9rem">
+                {{ rentTypeMeta.label }}
+              </div>
+            </q-badge>
+          </div>
           <div class="col-12 col-md-6" v-if="owner">
             <div class="text-caption text-grey-7">Correo</div>
             <div class="text-subtitle1 text-weight-medium">{{ owner.email }}</div>
@@ -136,6 +210,66 @@ onMounted(() => {
       </q-card-section>
       <q-card-section v-else class="flex flex-center">
         <q-spinner-dots color="primary" size="3rem" />
+      </q-card-section>
+    </q-card>
+
+    <q-card flat bordered class="q-mb-md">
+      <q-card-section class="row items-center justify-between">
+        <div>
+          <div class="text-subtitle1 text-weight-bold">Ocupantes de la unidad</div>
+          <div class="text-caption text-grey-7">
+            Inquilinos, residentes y Airbnb vinculados a esta unidad.
+          </div>
+        </div>
+        <q-badge color="primary">{{ occupancyTotal }}</q-badge>
+      </q-card-section>
+      <q-separator />
+      <q-card-section v-if="loading" class="flex flex-center">
+        <q-spinner-dots color="primary" size="3rem" />
+      </q-card-section>
+      <q-card-section v-else class="row q-col-gutter-md">
+        <div class="col-12 col-md-4" v-for="section in occupancySections" :key="section.key">
+          <div class="occupancy-section">
+            <div class="row items-center justify-between q-mb-sm">
+              <div class="row items-center" style="gap: 0.4rem">
+                <q-icon :name="section.icon" size="20px" :color="section.color" />
+                <span class="text-weight-bold">{{ section.title }}</span>
+              </div>
+              <q-badge :color="section.color">{{ section.people.length }}</q-badge>
+            </div>
+            <div v-if="section.people.length === 0" class="text-caption text-grey-6">
+              {{ section.empty }}
+            </div>
+            <div v-else class="column" style="gap: 0.5rem">
+              <div v-for="person in section.people" :key="person.id" class="occupant-row">
+                <div class="row items-start justify-between" style="gap: 0.5rem">
+                  <div class="text-weight-medium" style="overflow-wrap: anywhere">
+                    {{ person.user?.name || '—' }}
+                  </div>
+                  <q-badge :color="occupantStatusColor(person)">
+                    {{ occupantStatusLabel(person) }}
+                  </q-badge>
+                </div>
+                <div class="text-caption text-grey-7">
+                  {{ person.user?.email || 'Sin correo' }}
+                </div>
+                <div class="text-caption text-grey-7">
+                  {{ person.user?.phone || 'Sin teléfono' }}
+                </div>
+                <div class="text-caption text-grey-6 q-mt-xs">
+                  Asignado: {{ formatOccupancyDate(person.assigned_at) }}
+                </div>
+                <div
+                  v-if="person.user?.active_time || person.user?.end_time"
+                  class="text-caption text-grey-6"
+                >
+                  Periodo: {{ formatOccupancyDate(person.user.active_time) }} -
+                  {{ formatOccupancyDate(person.user.end_time) }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </q-card-section>
     </q-card>
 
@@ -250,6 +384,21 @@ onMounted(() => {
 
 .mobileCards {
   display: none;
+}
+
+.occupancy-section {
+  height: 100%;
+  padding: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0.5rem;
+  background: #fafafa;
+}
+
+.occupant-row {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0.4rem;
+  background: #ffffff;
 }
 
 @media (max-width: 768px) {

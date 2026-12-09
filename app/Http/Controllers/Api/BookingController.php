@@ -122,6 +122,7 @@ class BookingController extends Controller
                 'amount' => $request->amount,
                 'type' => $request->typeOfReserve,
                 'note' => $request->note,
+                'tag_dpt' => $this->getTagDpt($departament_id),
                 'status' => ($request->typeOfReserve == 1 && $request->amount == 0) ? 3 : 1,
                 'is_exclusive' => $request->exclusive,
             ]);
@@ -1233,5 +1234,10 @@ class BookingController extends Controller
         $quotas = Quota::where('departament_id', $departamentId)->pastDue()->get();
 
         return Quota::hasMorosoDebt($quotas);
+    }
+
+    private function getTagDpt($departament_id)
+    {
+        return Departament::where('id', $departament_id)->value('tag_dpt');
     }
 }

@@ -182,6 +182,73 @@ export const useReportStore = defineStore('Report', {
       })
     },
 
+    async getEntriesOuts(filters) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) {
+          throw ''
+        }
+        ApiService.setHeader()
+        const query = this.entriesOutsQuery(filters)
+        const url = '/api/reports/entries-outs' + (query ? `?${query}` : '')
+        ApiService.get(url)
+          .then(({ data }) => {
+            if (data.code != 200) throw data
+            resolve(data)
+          })
+          .catch(({ response }) => {
+            console.error(response)
+            reject(response?.data?.error || 'Error al cargar reporte de entradas y salidas')
+          })
+      })
+    },
+
+    async exportEntriesOuts(filters) {
+      return await new Promise((resolve, reject) => {
+        if (!ApiService.getToken()) throw ''
+        const token = ApiService.getToken()
+        const query = this.entriesOutsQuery(filters)
+        const url = import.meta.env.VITE_LARAVEL_API_URL + '/api/reports/entries-outs/export' + (query ? `?${query}` : '')
+        fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+          .then((res) => {
+            if (!res.ok) throw new Error('Error al exportar')
+            return res.blob()
+          })
+          .then((blob) => {
+            const downloadUrl = window.URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = downloadUrl
+            a.download = `reporte-entradas-salidas-${moment().format('YYYY-MM-DD_HHmm')}.xlsx`
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            window.URL.revokeObjectURL(downloadUrl)
+            resolve(true)
+          })
+          .catch((err) => {
+            console.error(err)
+            reject('Error al descargar el archivo')
+          })
+      })
+    },
+
+    entriesOutsQuery(filter) {
+      try {
+        const params = new URLSearchParams()
+        if (!filter || typeof filter !== 'object') return ''
+        if (filter.search) params.set('search', String(filter.search))
+        if (filter.type && filter.type !== 'all') params.set('type', String(filter.type))
+        if (filter.status !== undefined && filter.status !== null && filter.status !== '') params.set('status', String(filter.status))
+        if (filter.departament_id) params.set('departament_id', String(filter.departament_id))
+        if (filter.date_from) params.set('date_from', String(filter.date_from))
+        if (filter.date_to) params.set('date_to', String(filter.date_to))
+        if (filter.per_page) params.set('per_page', String(filter.per_page))
+        if (filter.page) params.set('page', String(filter.page))
+        return params.toString()
+      } catch (e) {
+        return ''
+      }
+    },
+
     filterQuery(filter) {
       try {
         const params = new URLSearchParams()
