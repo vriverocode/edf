@@ -297,7 +297,7 @@ class VisitController extends Controller
             'guest' => function ($query) {
                 $query->orderBy('date', 'asc')->orderBy('hour', 'asc');
             },
-        ])->find($id);
+        ])->withTrashed()->find($id);
 
         if (! $rent) {
             return $this->returnFail(404, 'Reserva Airbnb no encontrada');

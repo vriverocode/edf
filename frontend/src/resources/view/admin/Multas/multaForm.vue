@@ -96,7 +96,7 @@ const filterDepartments = (val, update) => {
 const fetchRules = async () => {
   loadingRules.value = true
   try {
-    const res = await multaStore.getRules({ active: 1 })
+    const res = await multaStore.getRules({ active: 1, type: 2 })
     rules.value = res.data?.data || res.data || []
   } catch (err) {
     console.error(err)

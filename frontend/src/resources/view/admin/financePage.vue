@@ -15,6 +15,7 @@ import gastos from '@/assets/img/menu/gastos2.png'
 import pays from '@/assets/img/menu/pagos.svg' 
 import worker from '@/assets/img/menu/worker.png'
 import cuotasEspeciales from '@/assets/img/menu/cuotas-especiales.png'
+import atencion from '@/assets/img/menu/atencion.svg'
 const { user } = storeToRefs(useAuthStore())
 const configStore = useConfigStore()
 const { balanceUrl } = storeToRefs(configStore)
@@ -59,6 +60,12 @@ const menu = computed(() => [
     title: 'Multas',
     icon: cuotasEspeciales,
     link: '/admin/multas',
+    roles: [1]
+  },
+  {
+    title: 'Sanciones',
+    icon: atencion,
+    link: '/admin/sanciones',
     roles: [1]
   },
   {

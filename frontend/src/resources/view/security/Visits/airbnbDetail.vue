@@ -170,11 +170,9 @@ onMounted(() => {
 
       <div v-else-if="rent" class="max-w-5xl mx-auto pb-8">
 
-        <div class="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
-          <div
-            class="flex flex-col md:flex-row md:items-start md:justify-between gap-4 p-5 border-b border-gray-100"
-          >
-            <div class="flex items-center gap-4">
+        <div class="bg-white rounded-xl md:shadow-lg md:border md:border-gray-100 overflow-hidden">
+          <div class="row md:py-5 md:px-5 md:border-b border-gray-100">
+            <div class="flex items-center gap-4 col-8">
               <div
                 class="w-16 h-16 rounded-xl flex items-center justify-center text-2xl font-bold text-white shrink-0"
                 style="background: #1976d2"
@@ -186,16 +184,14 @@ onMounted(() => {
                   {{ rent.name_to || `Reserva #${rent.id}` }}
                 </div>
                 <div class="text-sm text-gray-500">Estadía Airbnb #{{ rent.id }}</div>
-                <div class="flex flex-wrap items-center gap-2 mt-2">
-                  <q-badge :color="rent.status_color">{{ rent.status_label }}</q-badge>
-                  <span class="text-sm text-gray-500">
-                    {{ formatDate(rent.init_day) }} al {{ formatDate(rent.end_date) }}
-                  </span>
+                <div class="flex column md:row md:items-center mt-2">
+                  <q-badge :color="rent.status_color" style="width: max-content;" class="px-2 py-1">{{ rent.status_label }}</q-badge>
+                  
                 </div>
               </div>
             </div>
 
-            <div class="text-sm text-gray-500 md:text-right">
+            <div class="text-sm text-gray-500 md:text-right col-4">
               <div>Creada el {{ formatDate(rent.created_at) }}</div>
               <div class="font-semibold text-gray-700">
                 Unidad #{{ departament?.number || 'N/A' }}
@@ -203,32 +199,35 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="p-5">
+          <div class="py-5 px-2 md:px-5 mt-3">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-5">
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Estado</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Estado</div>
                 <div class="mt-1">
                   <q-badge :color="rent.status_color">{{ rent.status_label }}</q-badge>
                 </div>
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Fechas de estadía</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Fechas de estadía</div>
                 <div class="font-semibold text-gray-900">
                   {{ formatDate(rent.init_day) }} al {{ formatDate(rent.end_date) }}
                 </div>
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Huéspedes</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Huéspedes</div>
                 <div class="font-semibold text-gray-900">
                   {{ rent.quantity || guests.length }}
                 </div>
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Cuenta Airbnb</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Cuenta Airbnb</div>
                 <div class="font-semibold text-gray-900">{{ rent.user?.name || '-' }}</div>
+                <div class="text-sm text-gray-500">
+                  {{ rent.user.username }}
+                </div>
                 <div v-if="rent.user?.email" class="text-sm text-gray-500">
                   {{ rent.user.email }}
                 </div>
@@ -238,23 +237,19 @@ onMounted(() => {
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Creada por</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Creada por</div>
                 <div class="font-semibold text-gray-900">{{ rent.creator?.name || '-' }}</div>
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Unidad</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Unidad</div>
                 <div class="font-semibold text-gray-900">
-                  #{{ departament?.number || 'N/A' }}
-                  <span v-if="departament?.type_label">· {{ departament.type_label }}</span>
-                  <span v-if="departament?.rent_type_label">
-                    · {{ departament.rent_type_label }}
-                  </span>
+                  #{{ departament?.number.toUpperCase() || 'N/A' }}
                 </div>
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Ubicación</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Ubicación</div>
                 <div class="font-semibold text-gray-900">
                   {{ departament?.address || 'Sin dirección registrada' }}
                 </div>
@@ -266,7 +261,7 @@ onMounted(() => {
               </div>
 
               <div class="border-b border-gray-100 pb-3">
-                <div class="text-xs uppercase tracking-wide text-gray-500">Propietario</div>
+                <div class="text-xs uppercase tracking-wide text-gray-500 mb-2">Propietario</div>
                 <div
                   v-if="owner"
                   class="font-semibold text-primary cursor-pointer hover:underline"
@@ -282,7 +277,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="mt-6 bg-white rounded-xl shadow-lg border border-gray-100 p-5">
+        <div class="mt-6 bg-white rounded-xl md:shadow-lg md:border md:border-gray-100 py-5 px-2 md:px-5">
           <div class="flex items-center justify-between mb-4">
             <div>
               <div class="text-lg font-bold text-gray-900">Huéspedes y visitas</div>
@@ -295,7 +290,7 @@ onMounted(() => {
             <div
               v-for="guest in guests"
               :key="guest.id"
-              class="guest-row border border-gray-200 rounded-xl p-4"
+              class="guest-row border border-gray-200 rounded-xl p-4 relative"
             >
               <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                 <div class="flex items-start gap-3">
@@ -313,15 +308,16 @@ onMounted(() => {
                   <div>
                     <div class="font-semibold text-gray-900">{{ guest.fullname }}</div>
                     <div class="text-sm text-gray-500">DNI: {{ guest.dni || 'N/A' }}</div>
-                    <div class="text-sm text-gray-500">
-                      {{ formatDate(guest.date) }}
-                      <template v-if="guest.hour">· {{ guest.hour }}</template>
-                    </div>
-                    <div v-if="guest.arrived_date" class="text-sm text-gray-500">
-                      Llegada: {{ formatDateTime(guest.arrived_date) }}
-                    </div>
-                    <div v-if="guest.departed_date" class="text-sm text-gray-500">
-                      Salida: {{ formatDateTime(guest.departed_date) }}
+                    <div class="flex">
+                      <div v-if="guest.arrived_date" class="text-sm text-gray-500">
+                        Llegada: <b>{{ formatDateTime(guest.arrived_date) }}</b>
+                      </div>
+                      <div class="text-sm text-gray-500 ml-2">
+                        -
+                      </div>
+                      <div v-if="guest.departed_date" class="text-sm text-gray-500 md:ml-2">
+                        Salida: <b>{{ formatDateTime(guest.departed_date) }}</b>
+                      </div>
                     </div>
                     <q-btn
                       flat
@@ -336,7 +332,6 @@ onMounted(() => {
                 </div>
 
                 <div class="flex flex-col items-start md:items-end gap-2">
-                  <q-badge :color="guest.status_color">{{ guest.status_label }}</q-badge>
                   <q-btn
                     v-if="Number(guest.status) === 1"
                     color="primary"
@@ -359,17 +354,9 @@ onMounted(() => {
                     label="Marcar salida"
                     @click="markGuestDeparted(guest)"
                   />
-                  <q-btn
-                    v-else-if="Number(guest.status) === 3"
-                    color="grey-6"
-                    unelevated
-                    no-caps
-                    size="sm"
-                    disable
-                    label="Salida confirmada"
-                  />
                 </div>
               </div>
+              <q-badge  size="sm" :color="guest.status_color"  class="py-2 px-2" style="position: absolute; top: 0; right: 0">{{ guest.status_label }}</q-badge>
             </div>
           </div>
 

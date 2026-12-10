@@ -826,7 +826,7 @@ const routes = [
         beforeEnter: [auth, role],
         meta: {
           title: 'PACIFIK',
-          pagTitle: 'Multas y sanciones',
+          pagTitle: 'Multas',
           roles: ['admin', 'super-admin'],
           depth: 3,
         },
@@ -851,6 +851,42 @@ const routes = [
         meta: {
           title: 'PACIFIK',
           pagTitle: 'Editar multa',
+          roles: ['admin', 'super-admin'],
+          depth: 4,
+        },
+      },
+      {
+        path: '/admin/sanciones',
+        component: () => import('@/view/admin/Sanciones/sancionesList.vue'),
+        name: 'sancionesList',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'PACIFIK',
+          pagTitle: 'Sanciones',
+          roles: ['admin', 'super-admin'],
+          depth: 3,
+        },
+      },
+      {
+        path: '/admin/sanciones/create',
+        component: () => import('@/view/admin/Sanciones/sancionForm.vue'),
+        name: 'sancionCreate',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'PACIFIK',
+          pagTitle: 'Registrar sanción',
+          roles: ['admin', 'super-admin'],
+          depth: 4,
+        },
+      },
+      {
+        path: '/admin/sanciones/:id/edit',
+        component: () => import('@/view/admin/Sanciones/sancionForm.vue'),
+        name: 'sancionEdit',
+        beforeEnter: [auth, role],
+        meta: {
+          title: 'PACIFIK',
+          pagTitle: 'Editar sanción',
           roles: ['admin', 'super-admin'],
           depth: 4,
         },
@@ -1653,7 +1689,7 @@ const routes = [
         meta: {
           title: 'Bienvenido',
           pagTitle: 'Detalle de Airbnb',
-          roles: ['trabajador'],
+          roles: ['trabajador', 'admin', 'super-admin'],
           depth: 3,
         },
       },

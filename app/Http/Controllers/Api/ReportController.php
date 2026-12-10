@@ -174,6 +174,7 @@ class ReportController extends Controller
         return $this->returnSuccess(200, [
             'data' => $visits,
             'summary' => $summary,
+            'departments' => $this->getEntriesOutsDepartments(),
         ]);
     }
 
@@ -192,15 +193,21 @@ class ReportController extends Controller
 
     private function getEntriesOutsFilters(Request $request): array
     {
-        $validated = $request->validate([
+        $rules = [
             'search' => ['nullable', 'string', 'max:100'],
             'type' => ['nullable', 'in:all,visit,airbnb'],
             'status' => ['nullable', 'in:marked,all,1,2,3'],
             'departament_id' => ['nullable', 'integer', 'exists:departaments,id'],
             'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'date_to' => ['nullable', 'date'],
             'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
-        ]);
+        ];
+
+        if ($request->filled('date_from')) {
+            $rules['date_to'][] = 'after_or_equal:date_from';
+        }
+
+        $validated = $request->validate($rules);
 
         return array_merge([
             'search' => null,
@@ -211,6 +218,24 @@ class ReportController extends Controller
             'date_to' => null,
             'per_page' => 25,
         ], $validated);
+    }
+
+    private function getEntriesOutsDepartments(): Collection
+    {
+        $departmentIds = Visit::query()
+            ->whereNotNull('departament_id')
+            ->select('departament_id')
+            ->distinct();
+
+        return Departament::query()
+            ->whereIn('id', $departmentIds)
+            ->orderByRaw("CAST(SUBSTRING_INDEX(number, '-', -1) AS UNSIGNED) ASC")
+            ->orderBy('number')
+            ->get(['id', 'number', 'block'])
+            ->map(fn (Departament $departament) => [
+                'label' => trim($departament->number.($departament->block ? ' · '.$departament->block : '')),
+                'value' => $departament->id,
+            ]);
     }
 
     private function buildEntriesOutsQuery(array $filters): Builder

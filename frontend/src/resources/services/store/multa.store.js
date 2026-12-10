@@ -106,6 +106,7 @@ export const useMultaStore = defineStore('Multas', {
         const queryParams = new URLSearchParams()
         if (params.search) queryParams.set('search', params.search)
         if (params.active !== undefined) queryParams.set('active', String(params.active))
+        if (params.type !== undefined) queryParams.set('type', String(params.type))
         queryParams.set('per_page', '100')
         const query = queryParams.toString()
         ApiService.get('/api/rules' + (query ? `?${query}` : ''))

@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\QuotaController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ResetPasswordController;
 use App\Http\Controllers\Api\RuleController;
+use App\Http\Controllers\Api\SancionController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\TransactionCategoryController;
 use App\Http\Controllers\Api\UserController;
@@ -196,6 +197,17 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/d/{id}', [MultaController::class, 'deleteMulta'])->middleware('role:admin,super-admin', 'throttle:write');
     });
 
+    // ── Sanciones ─────────────────────────────────────────────
+    Route::prefix('sanciones')->name('sancion.')->middleware('role_not:trabajador')->group(function () {
+        // Read
+        Route::get('/', [SancionController::class, 'index']);
+        Route::get('/byId/{id}', [SancionController::class, 'sancionById']);
+        // Write - admin only
+        Route::post('/', [SancionController::class, 'store'])->middleware('role:admin,super-admin', 'throttle:write');
+        Route::post('/u/{id}', [SancionController::class, 'update'])->middleware('role:admin,super-admin', 'throttle:write');
+        Route::post('/d/{id}', [SancionController::class, 'deleteSancion'])->middleware('role:admin,super-admin', 'throttle:write');
+    });
+
     // ── Bookings ─────────────────────────────────────────────
     Route::prefix('bookings')->name('booking.')->middleware('role_not:trabajador')->group(function () {
         // Read
@@ -328,10 +340,13 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/guests/{id}/arrived', [GuestListController::class, 'toggleArrived']);
         });
 
+        Route::middleware('role:trabajador,admin,super-admin')->group(function () {
+            Route::get('/airbnb/{id}', [VisitController::class, 'getAirbnbDetail'])->whereNumber('id');
+        });
+
         Route::middleware('role:trabajador')->group(function () {
             Route::get('/airbnb', [VisitController::class, 'getAirbnbForSecurity']);
             Route::get('/airbnb/filter-options', [VisitController::class, 'getAirbnbFilterOptionsForSecurity']);
-            Route::get('/airbnb/{id}', [VisitController::class, 'getAirbnbDetail'])->whereNumber('id');
             Route::get('/bookings', [BookingController::class, 'getBookingsForSecurity']);
             Route::post('/bookings/cancel-maintenance/{id}', [BookingController::class, 'cancelBookingForMaintenance']);
             Route::post('/bookings/complete/{id}', [BookingController::class, 'completeBooking']);
